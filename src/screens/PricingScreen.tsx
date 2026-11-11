@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { API_URL } from '../config/api';
 import { ThemeColors } from '../config/theme';
 import {
@@ -55,6 +56,7 @@ interface Plan {
 }
 
 export function PricingScreen({ user, onSubscriptionComplete, onSkip, colors = defaultColors }: PricingScreenProps) {
+  const insets = useSafeAreaInsets();
   const [billing, setBilling] = useState<'monthly' | 'annual'>('monthly');
   const [currentPlan, setCurrentPlan] = useState<string>('free');
   const [plans, setPlans] = useState<Record<string, Plan>>({});
@@ -173,7 +175,11 @@ export function PricingScreen({ user, onSubscriptionComplete, onSkip, colors = d
   };
 
   return (
-    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+      showsVerticalScrollIndicator={false}
+    >
       <View style={styles.header}>
         <Text style={styles.title}>Choose Your Plan</Text>
         <Text style={styles.subtitle}>
@@ -217,6 +223,7 @@ export function PricingScreen({ user, onSubscriptionComplete, onSkip, colors = d
       {Object.entries(plans).map(([key, plan]) => {
         const isCurrentPlan = currentPlan === key;
         const isPremium = key === 'premium';
+        const isFree = key === 'free';
 
         return (
           <View
@@ -225,11 +232,18 @@ export function PricingScreen({ user, onSubscriptionComplete, onSkip, colors = d
               styles.card,
               isPremium && styles.cardHighlighted,
               isCurrentPlan && styles.cardCurrent,
+              isFree && styles.cardFree,
             ]}
           >
             {isPremium && (
               <View style={styles.popularBadge}>
                 <Text style={styles.popularText}>Most Popular</Text>
+              </View>
+            )}
+
+            {isFree && !isCurrentPlan && (
+              <View style={styles.freeBadge}>
+                <Text style={styles.freeBadgeText}>START HERE - FREE</Text>
               </View>
             )}
 
@@ -289,7 +303,7 @@ export function PricingScreen({ user, onSubscriptionComplete, onSkip, colors = d
                   styles.ctaText,
                   isPremium ? styles.ctaTextPrimary : styles.ctaTextSecondary,
                 ]}>
-                  {isCurrentPlan ? 'Current' : key === 'free' ? 'Start Free' : 'Subscribe'}
+                  {isCurrentPlan ? 'Current' : key === 'free' ? 'Start Free - 1 senior, daily wellness check-in' : 'Subscribe'}
                 </Text>
               )}
             </TouchableOpacity>
@@ -297,15 +311,18 @@ export function PricingScreen({ user, onSubscriptionComplete, onSkip, colors = d
         );
       })}
 
+      {onSkip && currentPlan === 'free' && (
+        <View style={styles.freePlanAction}>
+          <TouchableOpacity onPress={onSkip} style={styles.continueFreeButton}>
+            <Text style={styles.continueFreeText}>Continue with Free Plan</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       <View style={styles.footer}>
         <Text style={styles.guarantee}>
           🔒 No credit card required for free tier. Cancel anytime.
         </Text>
-        {onSkip && (
-          <TouchableOpacity onPress={onSkip} style={styles.skipButton}>
-            <Text style={styles.skipText}>Skip for now</Text>
-          </TouchableOpacity>
-        )}
       </View>
     </ScrollView>
   );
@@ -405,6 +422,10 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: '#22c55e',
   },
+  cardFree: {
+    borderWidth: 2,
+    borderColor: '#3b82f6',
+  },
   popularBadge: {
     position: 'absolute',
     top: -12,
@@ -418,6 +439,21 @@ const styles = StyleSheet.create({
   popularText: {
     fontSize: 12,
     fontWeight: '600',
+    color: 'white',
+  },
+  freeBadge: {
+    position: 'absolute',
+    top: -12,
+    left: '50%',
+    marginLeft: -58,
+    backgroundColor: '#3b82f6',
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 20,
+  },
+  freeBadgeText: {
+    fontSize: 12,
+    fontWeight: '700',
     color: 'white',
   },
   currentBadge: {
@@ -536,13 +572,25 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 12,
   },
-  skipButton: {
-    marginTop: 8,
+  freePlanAction: {
+    paddingHorizontal: 8,
+    paddingTop: 8,
+    paddingBottom: 16,
+    alignItems: 'center',
   },
-  skipText: {
-    fontSize: 14,
-    color: '#6366f1',
-    fontWeight: '500',
+  continueFreeButton: {
+    width: '100%',
+    paddingVertical: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#3b82f6',
+    backgroundColor: '#eff6ff',
+    alignItems: 'center',
+  },
+  continueFreeText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#3b82f6',
   },
   unavailableBanner: {
     marginTop: 16,

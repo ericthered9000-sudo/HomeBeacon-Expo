@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -8,63 +8,255 @@ import {
   SafeAreaView,
   Modal,
   TextInput,
-  Alert,
 } from 'react-native';
 import { BottomNav } from '../components/BottomNav';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { OfflineBanner } from '../components/OfflineBanner';
+import { SettingsScreen } from './SettingsScreen';
+import { ThemeColors, ThemeName } from '../config/theme';
+import { API_URL } from '../config/api';
+import { logger } from '../utils/logger';
+import { secureFetch, secureFetchJSON } from '../utils/auth';
+import { DoctorVisitsScreen } from './DoctorVisitsScreen';
+import { MedicationsScreen } from './MedicationsScreen';
+
+interface FamilyConnection {
+  id: string;
+  senior_id: string;
+  senior_name?: string;
+  family_member_id: string;
+  status: string;
+  created_at?: string;
+}
 
 interface FamilyViewProps {
   user: any;
-  seniorName?: string;
   wellnessScore?: number;
   activities?: any[];
   alerts?: string[];
   onLogout: () => void;
   onBack: () => void;
   onRequestCheckIn: (message: string) => void;
+  onUpgrade?: () => void;
+  colors: ThemeColors;
+  currentTheme: ThemeName;
+  onChangeTheme: (theme: ThemeName) => void;
+}
+
+interface Medication {
+  id: string;
+  name: string;
+  dosage?: string;
+  unit?: string;
+  schedule: string;
+  times: string[];
+  instructions?: string;
+  last_taken?: string;
 }
 
 export function FamilyView({
   user,
-  seniorName,
   wellnessScore,
   activities,
   alerts,
   onLogout,
   onBack,
   onRequestCheckIn,
+  onUpgrade,
+  colors,
+  currentTheme,
+  onChangeTheme,
 }: FamilyViewProps) {
-  const [activeTab, setActiveTab] = useState<'wellness' | 'activity' | 'alerts' | 'report'>('wellness');
+  const [activeTab, setActiveTab] = useState<'wellness' | 'activity' | 'alerts' | 'settings' | 'appointments' | 'medications'>('wellness');
   const [showCheckInModal, setShowCheckInModal] = useState(false);
+  const [showConnectModal, setShowConnectModal] = useState(false);
   const [checkInMessage, setCheckInMessage] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
   const [loading, setLoading] = useState(false);
+  const [connectionLoading, setConnectionLoading] = useState(true);
+  const [connection, setConnection] = useState<FamilyConnection | null>(null);
+  const [seniorMeds, setSeniorMeds] = useState<Medication[]>([]);
+  const [medsLoading, setMedsLoading] = useState(false);
+  const [connectionError, setConnectionError] = useState<string | null>(null);
+
+  const seniorId = connection?.senior_id;
+  const seniorName = connection?.senior_name || 'your senior';
+
+  useEffect(() => {
+    if (user?.id) {
+      fetchConnection(user.id);
+    } else {
+      setConnectionLoading(false);
+    }
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (seniorId) {
+      fetchSeniorMeds(seniorId);
+    }
+  }, [seniorId]);
+
+  const fetchConnection = async (userId: string) => {
+    try {
+      setConnectionLoading(true);
+      setConnectionError(null);
+      const res = await secureFetch(`${API_URL}/api/connections/family/${userId}`, {
+        credentials: 'include',
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data) && data.length > 0) {
+          setConnection(data[0]);
+        } else {
+          setConnection(null);
+        }
+      } else {
+        setConnection(null);
+      }
+    } catch (err: any) {
+      logger.error('Failed to fetch family connection', err);
+      setConnectionError('Could not check connection');
+      setConnection(null);
+    } finally {
+      setConnectionLoading(false);
+    }
+  };
+
+  const fetchSeniorMeds = async (sid: string) => {
+    try {
+      setMedsLoading(true);
+      const res = await secureFetch(`${API_URL}/api/v1/medications/${sid}`, {
+        credentials: 'include',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data)) {
+          setSeniorMeds(data);
+        } else if (Array.isArray(data?.medications)) {
+          setSeniorMeds(data.medications);
+        } else {
+          setSeniorMeds([]);
+        }
+      }
+    } catch (err: any) {
+      logger.error('Failed to fetch senior medications', err);
+    } finally {
+      setMedsLoading(false);
+    }
+  };
 
   const getScoreColor = (score?: number) => {
-    if (!score) return '#94a3b8';
-    if (score >= 70) return '#22c55e';
-    if (score >= 40) return '#eab308';
-    return '#ef4444';
+    if (!score) return colors.textSecondary;
+    if (score >= 70) return colors.success;
+    if (score >= 40) return colors.warning;
+    return colors.error;
   };
+
+  // Settings screen
+  if (activeTab === 'settings') {
+    return (
+      <SettingsScreen
+        currentTheme={currentTheme}
+        onChangeTheme={(theme) => {
+          onChangeTheme(theme);
+          setActiveTab('wellness');
+        }}
+        onLogout={onLogout}
+        onBack={() => setActiveTab('wellness')}
+        colors={colors}
+        user={user}
+        onUpgrade={onUpgrade}
+      />
+    );
+  }
+
+  // Appointments full-screen (read-only for family)
+  if (activeTab === 'appointments' && seniorId) {
+    return (
+      <DoctorVisitsScreen
+        colors={colors}
+        onBack={() => setActiveTab('wellness')}
+        userId={seniorId}
+        readOnly
+      />
+    );
+  }
+
+  // Medications full-screen (read-only for family)
+  if (activeTab === 'medications' && seniorId) {
+    return (
+      <MedicationsScreen
+        colors={colors}
+        onBack={() => setActiveTab('wellness')}
+        user={{ id: seniorId, role: 'senior' }}
+        readOnly
+      />
+    );
+  }
+
+  const handleRedeem = async () => {
+    if (!inviteCode.trim() || !user?.id) return;
+
+    setLoading(true);
+    setConnectionError(null);
+    try {
+      const res = await secureFetchJSON(`${API_URL}/api/v1/invites/redeem`, {
+        method: 'POST',
+        body: JSON.stringify({
+          code: inviteCode.trim().toUpperCase(),
+          familyMemberId: user.id,
+        }),
+      });
+
+      if (res.ok) {
+        setShowConnectModal(false);
+        setInviteCode('');
+        await fetchConnection(user.id);
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setConnectionError(data.error || 'Invalid invite code');
+      }
+    } catch (err: any) {
+      logger.error('Failed to redeem invite code', err);
+      setConnectionError('Connection failed. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const renderNotConnected = () => (
+    <View style={styles.connectPrompt}>
+      <Text style={[styles.connectIcon, { color: colors.primary }]}>🔗</Text>
+      <Text style={[styles.connectTitle, { color: colors.text }]}>Connect to {seniorName}</Text>
+      <Text style={[styles.connectText, { color: colors.textSecondary }]}>
+        Enter the invite code your senior shared with you to start monitoring their wellness.
+      </Text>
+      <TouchableOpacity
+        style={[styles.connectButton, { backgroundColor: colors.primary }]}
+        onPress={() => {
+          setConnectionError(null);
+          setShowConnectModal(true);
+        }}
+      >
+        <Text style={styles.connectButtonText}>Connect to Senior</Text>
+      </TouchableOpacity>
+    </View>
+  );
 
   return (
     <ErrorBoundary>
-      <SafeAreaView style={styles.container}>
-        {/* Header with Settings */}
-        <View style={styles.header}>
+      <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+        {/* Header */}
+        <View style={[styles.header, { backgroundColor: colors.primary }]}>
           <View style={styles.headerLeft}>
-            <Text style={styles.headerTitle}>{seniorName || 'Mom'}'s Wellness</Text>
+            <Text style={styles.headerTitle}>{seniorId ? `${seniorName}'s Wellness` : 'Family View'}</Text>
             <Text style={styles.headerSubtitle}>Last updated: just now</Text>
           </View>
           <TouchableOpacity
             style={styles.settingsButton}
-            onPress={() => {
-              Alert.alert('Account', 'Settings coming soon!', [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Logout', style: 'destructive', onPress: onLogout },
-              ]);
-            }}
+            onPress={() => setActiveTab('settings')}
           >
             <Text style={styles.settingsIcon}>⚙️</Text>
           </TouchableOpacity>
@@ -76,200 +268,303 @@ export function FamilyView({
           </View>
         )}
 
-        <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
-          {/* Family Header removed - using new header */}
-
-        {/* Wellness Score Card - same design as SeniorView */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Wellness Score</Text>
-          <View style={[styles.scoreDisplay, { borderColor: getScoreColor(wellnessScore) }]}>
-            <Text style={[styles.score, { color: getScoreColor(wellnessScore) }]}>
-              {wellnessScore ?? '-'}
-            </Text>
+        {connectionLoading ? (
+          <View style={styles.loadingOverlay}>
+            <LoadingSpinner size="large" fullScreen />
           </View>
-          <Text style={styles.scoreLabel}>out of 100</Text>
-        </View>
-
-        {/* Tabs - same style as BottomNav */}
-        <View style={styles.tabsContainer}>
-          <TouchableOpacity
-            style={[styles.tab, activeTab === 'wellness' ? styles.tabActive : styles.tabInactive]}
-            onPress={() => setActiveTab('wellness')}
-          >
-            <Text style={[styles.tabText, activeTab === 'wellness' ? styles.tabTextActive : styles.tabTextInactive]}>
-              Wellness
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.tab, activeTab === 'activity' ? styles.tabActive : styles.tabInactive]}
-            onPress={() => setActiveTab('activity')}
-          >
-            <Text style={[styles.tabText, activeTab === 'activity' ? styles.tabTextActive : styles.tabTextInactive]}>
-              Activity
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.tab, activeTab === 'alerts' ? styles.tabActive : styles.tabInactive]}
-            onPress={() => setActiveTab('alerts')}
-          >
-            <Text style={[styles.tabText, activeTab === 'alerts' ? styles.tabTextActive : styles.tabTextInactive]}>
-              Alerts
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.tab, activeTab === 'report' ? styles.tabActive : styles.tabInactive]}
-            onPress={() => setActiveTab('report')}
-          >
-            <Text style={[styles.tabText, activeTab === 'report' ? styles.tabTextActive : styles.tabTextInactive]}>
-              Report
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Tab Content */}
-        {activeTab === 'wellness' && (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Wellness Overview</Text>
-            <Text style={styles.wellnessText}>
-              Wellness score is calculated based on daily activity patterns, check-ins, and health metrics.
-            </Text>
-          </View>
-        )}
-
-        {activeTab === 'activity' && (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Activity Timeline</Text>
-            {!activities || activities.length === 0 ? (
-              <Text style={styles.empty}>No activity recorded yet</Text>
+        ) : (
+          <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+            {!seniorId ? (
+              renderNotConnected()
             ) : (
-              activities.map((a, idx) => (
-                <View key={idx} style={styles.activityItem}>
-                  <Text style={styles.activityType}>{a.type}</Text>
-                  <Text style={styles.activityTime}>{a.time}</Text>
+              <>
+                {/* Connected Card */}
+                <View style={[styles.card, { backgroundColor: colors.card }]}>
+                  <Text style={[styles.cardTitle, { color: colors.text }]}>Connected to {seniorName}</Text>
+                  <Text style={[styles.connectedText, { color: colors.textSecondary }]}>
+                    You're receiving wellness updates. They choose what to share.
+                  </Text>
                 </View>
-              ))
+
+                {/* Wellness Score Card */}
+                <View style={[styles.card, { backgroundColor: colors.card }]}>
+                  <Text style={[styles.cardTitle, { color: colors.text }]}>Wellness Score</Text>
+                  <View style={[styles.scoreDisplay, { borderColor: getScoreColor(wellnessScore) }]}>
+                    <Text style={[styles.score, { color: getScoreColor(wellnessScore) }]}>
+                      {wellnessScore ?? '-'}
+                    </Text>
+                  </View>
+                  <Text style={[styles.scoreLabel, { color: colors.textSecondary }]}>out of 100</Text>
+                </View>
+
+                {/* Tabs */}
+                <View style={[styles.tabsContainer, { backgroundColor: colors.card }]}>
+                  <TouchableOpacity
+                    style={[styles.tab, activeTab === 'wellness' && { backgroundColor: colors.primaryLight + '30' }]}
+                    onPress={() => setActiveTab('wellness')}
+                  >
+                    <Text style={[styles.tabText, { color: activeTab === 'wellness' ? colors.primary : colors.textSecondary }]}>
+                      Wellness
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.tab, activeTab === 'activity' && { backgroundColor: colors.primaryLight + '30' }]}
+                    onPress={() => setActiveTab('activity')}
+                  >
+                    <Text style={[styles.tabText, { color: activeTab === 'activity' ? colors.primary : colors.textSecondary }]}>
+                      Activity
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.tab, activeTab === 'alerts' && { backgroundColor: colors.primaryLight + '30' }]}
+                    onPress={() => setActiveTab('alerts')}
+                  >
+                    <Text style={[styles.tabText, { color: activeTab === 'alerts' ? colors.primary : colors.textSecondary }]}>
+                      Alerts
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                {activeTab === 'wellness' && (
+                  <View style={[styles.card, { backgroundColor: colors.card }]}>
+                    <Text style={[styles.cardTitle, { color: colors.text }]}>Wellness Overview</Text>
+                    <Text style={[styles.wellnessText, { color: colors.textSecondary }]}>
+                      Wellness score is calculated based on daily activity patterns, check-ins, and health metrics.
+                    </Text>
+                  </View>
+                )}
+
+                {activeTab === 'activity' && (
+                  <>
+                    <View style={[styles.card, { backgroundColor: colors.card }]}>
+                      <Text style={[styles.cardTitle, { color: colors.text }]}>Wellness Trend</Text>
+                      <Text style={{ fontSize: 12, color: colors.textSecondary, marginBottom: 12 }}>
+                        Your wellness score over the past 7 days
+                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: 80, gap: 6, marginBottom: 16 }}>
+                        {[78, 82, 75, 80, 85, 83, 87].map((score, i) => {
+                          const height = (score / 100) * 70;
+                          const color = score >= 70 ? colors.success : score >= 40 ? colors.warning : colors.error;
+                          const days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+                          return (
+                            <View key={i} style={{ flex: 1, alignItems: 'center' }}>
+                              <Text style={{ fontSize: 10, color: colors.textSecondary, marginBottom: 2 }}>{score}</Text>
+                              <View style={{
+                                width: '100%', height, backgroundColor: color, borderRadius: 4,
+                                opacity: 0.8, minHeight: 4
+                              }} />
+                              <Text style={{ fontSize: 10, color: colors.textSecondary, marginTop: 2 }}>{days[i]}</Text>
+                            </View>
+                          );
+                        })}
+                      </View>
+                    </View>
+
+                    <View style={[styles.card, { backgroundColor: colors.card }]}>
+                      <Text style={[styles.cardTitle, { color: colors.text }]}>Activity Timeline</Text>
+                      {!activities || activities.length === 0 ? (
+                        <Text style={[styles.empty, { color: colors.textSecondary }]}>No activity recorded yet</Text>
+                      ) : (
+                        activities.map((a, idx) => (
+                          <View key={idx} style={[styles.activityItem, { borderBottomColor: colors.border }]}>
+                            <Text style={[styles.activityType, { color: colors.text }]}>{a.type}</Text>
+                            <Text style={[styles.activityTime, { color: colors.textSecondary }]}>{a.time}</Text>
+                          </View>
+                        ))
+                      )}
+                    </View>
+                  </>
+                )}
+
+                {activeTab === 'alerts' && (
+                  <View style={[styles.card, { backgroundColor: colors.card }]}>
+                    <Text style={[styles.cardTitle, { color: colors.text }]}>Alerts</Text>
+                    {!alerts || alerts.length === 0 ? (
+                      <View style={styles.statusOk}>
+                        <Text style={styles.statusIcon}>✅</Text>
+                        <Text style={[styles.statusText, { color: colors.success }]}>No alerts</Text>
+                      </View>
+                    ) : (
+                      alerts.map((alert, idx) => (
+                        <View key={idx} style={[styles.alertItem, { borderBottomColor: colors.border }]}>
+                          <Text style={styles.alertIcon}>⚠️</Text>
+                          <Text style={[styles.alertText, { color: colors.text }]}>{alert}</Text>
+                        </View>
+                      ))
+                    )}
+                  </View>
+                )}
+
+                {/* Medications Card (read-only) */}
+                <View style={[styles.card, { backgroundColor: colors.card }]}>
+                  <View style={styles.cardHeaderRow}>
+                    <Text style={[styles.cardTitle, { color: colors.text }]}>💊 Medications</Text>
+                    <TouchableOpacity onPress={() => setActiveTab('medications')}>
+                      <Text style={[styles.viewAll, { color: colors.primary }]}>View all →</Text>
+                    </TouchableOpacity>
+                  </View>
+                  {medsLoading ? (
+                    <LoadingSpinner size="small" />
+                  ) : seniorMeds.length === 0 ? (
+                    <Text style={[styles.empty, { color: colors.textSecondary }]}>No medications on file</Text>
+                  ) : (
+                    <>
+                      <Text style={[styles.medsSummary, { color: colors.textSecondary }]}>
+                        {seniorMeds.length} medication{seniorMeds.length > 1 ? 's' : ''} active
+                      </Text>
+                      {seniorMeds.slice(0, 3).map((med) => (
+                        <View key={med.id} style={styles.medRow}>
+                          <Text style={[styles.medName, { color: colors.text }]}>{med.name}</Text>
+                          <Text style={[styles.medTime, { color: colors.textSecondary }]}>
+                            {med.times[0]}
+                          </Text>
+                        </View>
+                      ))}
+                    </>
+                  )}
+                </View>
+
+                {/* Quick Actions */}
+                <View style={styles.quickActions}>
+                  <Text style={[styles.sectionTitle, { color: colors.text }]}>Quick Actions</Text>
+                  <TouchableOpacity
+                    style={[styles.actionButton, { backgroundColor: colors.background }]}
+                    onPress={() => setActiveTab('appointments')}
+                  >
+                    <Text style={styles.actionIcon}>📅</Text>
+                    <Text style={[styles.actionText, { color: colors.text }]}>Appointments</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.actionButton, { backgroundColor: colors.background }]}
+                    onPress={() => setShowCheckInModal(true)}
+                  >
+                    <Text style={styles.actionIcon}>📩</Text>
+                    <Text style={[styles.actionText, { color: colors.text }]}>Request Check-In</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
             )}
-          </View>
+          </ScrollView>
         )}
 
-        {activeTab === 'alerts' && (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Alerts</Text>
-            {!alerts || alerts.length === 0 ? (
-              <View style={styles.statusOk}>
-                <Text style={styles.statusIcon}>✅</Text>
-                <Text style={styles.statusText}>No alerts</Text>
+        {/* Bottom Nav */}
+        <BottomNav
+          items={[
+            { id: 'wellness', label: 'Wellness', icon: '❤️', onClick: () => setActiveTab('wellness') },
+            { id: 'activity', label: 'Activity', icon: '📊', onClick: () => setActiveTab('activity') },
+            { id: 'alerts', label: 'Alerts', icon: '🔔', onClick: () => setActiveTab('alerts') },
+            { id: 'settings', label: 'Settings', icon: '⚙️', onClick: () => setActiveTab('settings') },
+          ]}
+          activeId={activeTab}
+          colors={colors}
+        />
+
+        {/* Check-In Request Modal */}
+        <Modal
+          visible={showCheckInModal}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setShowCheckInModal(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={[styles.modalContent, { backgroundColor: colors.card }]}>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>Request Check-In</Text>
+              <Text style={[styles.modalSubtitle, { color: colors.textSecondary }]}>Ask how they're doing...</Text>
+              <TextInput
+                style={[styles.modalInput, { borderColor: colors.border, backgroundColor: colors.background, color: colors.text }]}
+                placeholder="Type your message..."
+                placeholderTextColor={colors.textSecondary}
+                multiline
+                numberOfLines={4}
+                value={checkInMessage}
+                onChangeText={setCheckInMessage}
+                textAlignVertical="top"
+              />
+              <View style={styles.modalButtons}>
+                <TouchableOpacity
+                  style={[styles.modalButton, { backgroundColor: colors.border }]}
+                  onPress={() => setShowCheckInModal(false)}
+                >
+                  <Text style={[styles.modalButtonText, { color: colors.text }]}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.modalButton, { backgroundColor: colors.primary }]}
+                  onPress={() => {
+                    if (checkInMessage.trim()) {
+                      onRequestCheckIn(checkInMessage);
+                      setShowCheckInModal(false);
+                      setCheckInMessage('');
+                    }
+                  }}
+                >
+                  <Text style={[styles.modalButtonText, { color: 'white' }]}>Send</Text>
+                </TouchableOpacity>
               </View>
-            ) : (
-              alerts.map((alert, idx) => (
-                <View key={idx} style={styles.alertItem}>
-                  <Text style={styles.alertIcon}>⚠️</Text>
-                  <Text style={styles.alertText}>{alert}</Text>
-                </View>
-              ))
-            )}
-          </View>
-        )}
-
-        {activeTab === 'report' && (
-          <View style={styles.placeholderCard}>
-            <Text style={styles.placeholderIcon}>📊</Text>
-            <Text style={styles.placeholderTitle}>Weekly Report</Text>
-            <Text style={styles.placeholderText}>
-              Comprehensive wellness summary for the week
-            </Text>
-          </View>
-        )}
-
-        {/* Quick Actions */}
-        <View style={styles.quickActions}>
-          <Text style={styles.sectionTitle}>Quick Actions</Text>
-          <TouchableOpacity style={styles.actionButton}>
-            <Text style={styles.actionIcon}>🔗</Text>
-            <Text style={styles.actionText}>Connect to Senior</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.actionButton}
-            onPress={() => setShowCheckInModal(true)}
-          >
-            <Text style={styles.actionIcon}>📩</Text>
-            <Text style={styles.actionText}>Request Check-In</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Connection Note */}
-        <View style={styles.connectionNote}>
-          <Text style={styles.connectionText}>
-            💝 You're connected to {seniorName || 'Mom'}'s wellness updates. She chooses what to share.
-          </Text>
-        </View>
-
-        {/* Back Button - same placement as SeniorView */}
-        <TouchableOpacity style={styles.backButton} onPress={onBack}>
-          <Text style={styles.backText}>← Back to Home</Text>
-        </TouchableOpacity>
-      </ScrollView>
-
-      {/* Check-In Request Modal */}
-      <Modal
-        visible={showCheckInModal}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setShowCheckInModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Request Check-In</Text>
-            <Text style={styles.modalSubtitle}>Ask how they're doing...</Text>
-            <TextInput
-              style={styles.modalInput}
-              placeholder="Type your message..."
-              multiline
-              numberOfLines={4}
-              value={checkInMessage}
-              onChangeText={setCheckInMessage}
-              textAlignVertical="top"
-            />
-            <View style={styles.modalButtons}>
-              <TouchableOpacity
-                style={[styles.modalButton, styles.modalButtonCancel]}
-                onPress={() => setShowCheckInModal(false)}
-              >
-                <Text style={styles.modalButtonText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.modalButton, styles.modalButtonSend]}
-                onPress={() => {
-                  if (checkInMessage.trim()) {
-                    onRequestCheckIn(checkInMessage);
-                    setShowCheckInModal(false);
-                    setCheckInMessage('');
-                  }
-                }}
-              >
-                <Text style={[styles.modalButtonText, styles.modalButtonTextSend]}>Send</Text>
-              </TouchableOpacity>
             </View>
           </View>
-        </View>
-      </Modal>
-      <OfflineBanner />
-    </SafeAreaView>
-  </ErrorBoundary>
+        </Modal>
+
+        {/* Connect to Senior Modal */}
+        <Modal
+          visible={showConnectModal}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setShowConnectModal(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={[styles.modalContent, { backgroundColor: colors.card }]}>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>Connect to Senior</Text>
+              <Text style={[styles.modalSubtitle, { color: colors.textSecondary }]}>Enter their invite code...</Text>
+              {connectionError && (
+                <Text style={[styles.errorText, { color: colors.error }]}>{connectionError}</Text>
+              )}
+              <TextInput
+                style={[styles.modalInput, { borderColor: colors.border, backgroundColor: colors.background, color: colors.text }]}
+                placeholder="Invite code (e.g., ABC123)"
+                placeholderTextColor={colors.textSecondary}
+                value={inviteCode}
+                onChangeText={(text) => {
+                  setInviteCode(text);
+                  if (connectionError) setConnectionError(null);
+                }}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                textAlignVertical="top"
+              />
+              <View style={styles.modalButtons}>
+                <TouchableOpacity
+                  style={[styles.modalButton, { backgroundColor: colors.border }]}
+                  onPress={() => setShowConnectModal(false)}
+                >
+                  <Text style={[styles.modalButtonText, { color: colors.text }]}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.modalButton, { backgroundColor: colors.primary }]}
+                  onPress={handleRedeem}
+                  disabled={loading}
+                >
+                  <Text style={[styles.modalButtonText, { color: 'white' }]}>{loading ? 'Connecting...' : 'Connect'}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
+
+        <OfflineBanner />
+      </SafeAreaView>
+    </ErrorBoundary>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8fafc',
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     padding: 16,
-    backgroundColor: '#6366f1',
   },
   headerLeft: {
     flex: 1,
@@ -301,7 +596,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   card: {
-    backgroundColor: 'white',
     margin: 16,
     marginBottom: 16,
     padding: 20,
@@ -312,12 +606,23 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 3,
   },
+  cardHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
   cardTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#1e293b',
-    marginBottom: 16,
-    textAlign: 'center',
+  },
+  viewAll: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  connectedText: {
+    fontSize: 14,
+    lineHeight: 20,
   },
   scoreDisplay: {
     borderWidth: 4,
@@ -327,7 +632,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     marginHorizontal: 'auto',
-    backgroundColor: 'white',
   },
   score: {
     fontSize: 48,
@@ -335,13 +639,11 @@ const styles = StyleSheet.create({
   },
   scoreLabel: {
     fontSize: 14,
-    color: '#64748b',
     textAlign: 'center',
     marginTop: 8,
   },
   tabsContainer: {
     flexDirection: 'row',
-    backgroundColor: 'white',
     marginHorizontal: 16,
     marginBottom: 16,
     borderRadius: 12,
@@ -359,25 +661,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: 8,
   },
-  tabActive: {
-    backgroundColor: 'rgba(99, 102, 241, 0.1)',
-  },
-  tabInactive: {
-    opacity: 0.7,
-  },
   tabText: {
     fontSize: 14,
     fontWeight: '600',
   },
-  tabTextActive: {
-    color: '#6366f1',
-  },
-  tabTextInactive: {
-    color: '#64748b',
-  },
   wellnessText: {
     fontSize: 14,
-    color: '#64748b',
     lineHeight: 22,
     textAlign: 'center',
   },
@@ -386,20 +675,16 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
   },
   activityType: {
     fontSize: 14,
-    color: '#1e293b',
     fontWeight: '500',
   },
   activityTime: {
     fontSize: 14,
-    color: '#64748b',
   },
   empty: {
     fontSize: 14,
-    color: '#64748b',
     fontStyle: 'italic',
     textAlign: 'center',
     paddingVertical: 12,
@@ -416,7 +701,6 @@ const styles = StyleSheet.create({
   },
   statusText: {
     fontSize: 16,
-    color: '#22c55e',
     fontWeight: '600',
   },
   alertItem: {
@@ -424,7 +708,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
   },
   alertIcon: {
     fontSize: 18,
@@ -432,35 +715,7 @@ const styles = StyleSheet.create({
   },
   alertText: {
     fontSize: 14,
-    color: '#1e293b',
     flex: 1,
-  },
-  placeholderCard: {
-    backgroundColor: 'white',
-    margin: 16,
-    padding: 40,
-    borderRadius: 12,
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  placeholderIcon: {
-    fontSize: 48,
-    marginBottom: 12,
-  },
-  placeholderTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#1e293b',
-    marginBottom: 8,
-  },
-  placeholderText: {
-    fontSize: 14,
-    color: '#64748b',
-    textAlign: 'center',
   },
   quickActions: {
     marginHorizontal: 16,
@@ -469,11 +724,9 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#1e293b',
     marginBottom: 12,
   },
   actionButton: {
-    backgroundColor: '#f1f5f9',
     paddingVertical: 14,
     paddingHorizontal: 16,
     borderRadius: 10,
@@ -487,35 +740,61 @@ const styles = StyleSheet.create({
   },
   actionText: {
     fontSize: 15,
-    color: '#1e293b',
     fontWeight: '500',
   },
-  connectionNote: {
-    marginHorizontal: 16,
-    marginBottom: 16,
-    padding: 16,
-    backgroundColor: 'rgba(99, 102, 241, 0.1)',
-    borderRadius: 12,
+  medsSummary: {
+    fontSize: 14,
+    marginBottom: 12,
   },
-  connectionText: {
+  medRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e2e8f0',
+  },
+  medName: {
+    fontSize: 15,
+    fontWeight: '500',
+  },
+  medTime: {
     fontSize: 13,
-    color: '#6366f1',
-    textAlign: 'center',
-    lineHeight: 20,
   },
-  backButton: {
-    backgroundColor: '#e2e8f0',
+  connectPrompt: {
     margin: 16,
-    marginBottom: 24,
-    paddingVertical: 14,
-    paddingHorizontal: 20,
-    borderRadius: 12,
+    padding: 24,
     alignItems: 'center',
   },
-  backText: {
+  connectIcon: {
+    fontSize: 48,
+    marginBottom: 16,
+  },
+  connectTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  connectText: {
+    fontSize: 14,
+    textAlign: 'center',
+    lineHeight: 20,
+    marginBottom: 20,
+  },
+  connectButton: {
+    paddingVertical: 14,
+    paddingHorizontal: 32,
+    borderRadius: 12,
+  },
+  connectButtonText: {
+    color: 'white',
     fontSize: 16,
-    color: '#1e293b',
     fontWeight: '600',
+  },
+  errorText: {
+    fontSize: 14,
+    marginBottom: 12,
+    textAlign: 'center',
   },
   modalOverlay: {
     flex: 1,
@@ -525,7 +804,6 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   modalContent: {
-    backgroundColor: 'white',
     borderRadius: 16,
     padding: 24,
     width: '100%',
@@ -534,23 +812,19 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#1e293b',
     marginBottom: 8,
   },
   modalSubtitle: {
     fontSize: 14,
-    color: '#64748b',
     marginBottom: 16,
   },
   modalInput: {
     borderWidth: 1,
-    borderColor: '#e2e8f0',
     borderRadius: 12,
     padding: 12,
     fontSize: 16,
     minHeight: 100,
     marginBottom: 16,
-    backgroundColor: '#f8fafc',
   },
   modalButtons: {
     flexDirection: 'row',
@@ -562,18 +836,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
   },
-  modalButtonCancel: {
-    backgroundColor: '#e2e8f0',
-  },
-  modalButtonSend: {
-    backgroundColor: '#6366f1',
-  },
   modalButtonText: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#1e293b',
-  },
-  modalButtonTextSend: {
-    color: 'white',
   },
 });

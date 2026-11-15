@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   ScrollView,
 } from 'react-native';
+import { ThemeColors } from '../config/theme';
 
 interface PricingTier {
   name: string;
@@ -79,22 +80,42 @@ const tiers: PricingTier[] = [
 
 interface PricingProps {
   onSelectPlan?: (plan: string, billing: 'monthly' | 'annual') => void;
+  colors?: ThemeColors;
 }
 
-export function Pricing({ onSelectPlan }: PricingProps) {
+// Default colors (Serene theme)
+const defaultColors: ThemeColors = {
+  primary: '#006778',
+  primaryLight: '#86d2e5',
+  primaryDark: '#004e5c',
+  secondary: '#4D626C',
+  tertiary: '#5E799C',
+  background: '#f5f5f5',
+  surface: '#ffffff',
+  card: '#ffffff',
+  text: '#1a1a1a',
+  textSecondary: '#657a85',
+  border: '#e2e8f0',
+  error: '#dc2626',
+  success: '#22c55e',
+  warning: '#f97316',
+  sos: '#dc2626',
+};
+
+export function Pricing({ onSelectPlan, colors = defaultColors }: PricingProps) {
   const [billing, setBilling] = useState<'monthly' | 'annual'>('monthly');
 
   return (
-    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+    <ScrollView style={[styles.container, { backgroundColor: colors.background }]} showsVerticalScrollIndicator={false}>
       <View style={styles.header}>
-        <Text style={styles.title}>Simple, Transparent Pricing</Text>
-        <Text style={styles.subtitle}>
+        <Text style={[styles.title, { color: colors.text }]}>Simple, Transparent Pricing</Text>
+        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
           Choose the plan that fits your family. All plans include a 14-day free trial.
         </Text>
         
-        <View style={styles.billingToggle}>
+        <View style={[styles.billingToggle, { backgroundColor: colors.card }]}>
           <TouchableOpacity
-            style={[styles.toggleButton, billing === 'monthly' && styles.toggleActive]}
+            style={[styles.toggleButton, billing === 'monthly' && { backgroundColor: colors.primary }]}
             onPress={() => setBilling('monthly')}
           >
             <Text style={[styles.toggleText, billing === 'monthly' && styles.toggleTextActive]}>
@@ -102,10 +123,10 @@ export function Pricing({ onSelectPlan }: PricingProps) {
             </Text>
           </TouchableOpacity>
           <View style={styles.toggleSeparator}>
-            <Text style={styles.toggleLabel}>or</Text>
+            <Text style={[styles.toggleLabel, { color: colors.textSecondary }]}>or</Text>
           </View>
           <TouchableOpacity
-            style={[styles.toggleButton, billing === 'annual' && styles.toggleActive]}
+            style={[styles.toggleButton, billing === 'annual' && { backgroundColor: colors.primary }]}
             onPress={() => setBilling('annual')}
           >
             <Text style={[styles.toggleText, billing === 'annual' && styles.toggleTextActive]}>
@@ -123,56 +144,57 @@ export function Pricing({ onSelectPlan }: PricingProps) {
           key={tier.name}
           style={[
             styles.card,
-            tier.highlighted && styles.cardHighlighted,
-            tier.name === 'free' && styles.cardFree,
+            { backgroundColor: colors.card },
+            tier.highlighted && { borderColor: colors.primary, borderWidth: 2 },
           ]}
         >
           {tier.highlighted && (
-            <View style={styles.popularBadge}>
+            <View style={[styles.popularBadge, { backgroundColor: colors.primary }]}>
               <Text style={styles.popularText}>Most Popular</Text>
             </View>
           )}
           
           <View style={styles.cardHeader}>
-            <Text style={styles.cardName}>{tier.name}</Text>
+            <Text style={[styles.cardName, { color: colors.text }]}>{tier.name}</Text>
             <View style={styles.priceContainer}>
               {billing === 'monthly' ? (
                 <>
-                  <Text style={styles.priceAmount}>
+                  <Text style={[styles.priceAmount, { color: colors.text }]}>
                     {tier.monthly === 0 ? 'Free' : `$${tier.monthly}`}
                   </Text>
-                  {tier.monthly > 0 && <Text style={styles.pricePeriod}>/month</Text>}
+                  {tier.monthly > 0 && <Text style={[styles.pricePeriod, { color: colors.textSecondary }]}>/month</Text>}
                 </>
               ) : (
                 <>
-                  <Text style={styles.priceAmount}>
+                  <Text style={[styles.priceAmount, { color: colors.text }]}>
                     {tier.annual === 0 ? 'Free' : `$${tier.annual}`}
                   </Text>
-                  {tier.annual > 0 && <Text style={styles.pricePeriod}>/year</Text>}
+                  {tier.annual > 0 && <Text style={[styles.pricePeriod, { color: colors.textSecondary }]}>/year</Text>}
                 </>
               )}
             </View>
           </View>
 
-          <View style={styles.cardLimits}>
+          <View style={[styles.cardLimits, { backgroundColor: colors.background }]}>
             <View style={styles.limitItem}>
-              <Text style={styles.limitLabel}>Seniors</Text>
-              <Text style={styles.limitValue}>{tier.seniors}</Text>
+              <Text style={[styles.limitLabel, { color: colors.textSecondary }]}>Seniors</Text>
+              <Text style={[styles.limitValue, { color: colors.text }]}>{tier.seniors}</Text>
             </View>
-            <View style={styles.limitDivider} />
+            <View style={[styles.limitDivider, { backgroundColor: colors.border }]} />
             <View style={styles.limitItem}>
-              <Text style={styles.limitLabel}>Family Members</Text>
-              <Text style={styles.limitValue}>{tier.familyMembers}</Text>
+              <Text style={[styles.limitLabel, { color: colors.textSecondary }]}>Family Members</Text>
+              <Text style={[styles.limitValue, { color: colors.text }]}>{tier.familyMembers}</Text>
             </View>
           </View>
 
           <View style={styles.featuresList}>
             {tier.features.map((feature, idx) => (
               <View key={idx} style={styles.featureItem}>
-                <Text style={styles.checkIcon}>✓</Text>
+                <Text style={[styles.checkIcon, { color: colors.success }]}>✓</Text>
                 <Text style={[
                   styles.featureText,
-                  feature.includes('🔜') && styles.featureComingSoon
+                  { color: colors.text },
+                  feature.includes('🔜') && { color: colors.textSecondary, fontStyle: 'italic' }
                 ]}>
                   {feature}
                 </Text>
@@ -183,7 +205,7 @@ export function Pricing({ onSelectPlan }: PricingProps) {
           <TouchableOpacity
             style={[
               styles.ctaButton,
-              tier.highlighted ? styles.ctaPrimary : styles.ctaSecondary,
+              tier.highlighted ? { backgroundColor: colors.primary } : { backgroundColor: colors.border },
               (tier.monthly === 0 && billing === 'annual') && styles.ctaDisabled,
             ]}
             onPress={() => onSelectPlan?.(tier.name, billing)}
@@ -191,7 +213,7 @@ export function Pricing({ onSelectPlan }: PricingProps) {
           >
             <Text style={[
               styles.ctaText,
-              tier.highlighted ? styles.ctaTextPrimary : styles.ctaTextSecondary,
+              tier.highlighted ? { color: 'white' } : { color: colors.text },
             ]}>
               {tier.cta}
             </Text>
@@ -200,10 +222,10 @@ export function Pricing({ onSelectPlan }: PricingProps) {
       ))}
 
       <View style={styles.footer}>
-        <Text style={styles.guarantee}>
+        <Text style={[styles.guarantee, { color: colors.textSecondary }]}>
           🔒 No credit card required for free trial. Cancel anytime.
         </Text>
-        <Text style={styles.note}>
+        <Text style={[styles.note, { color: colors.textSecondary }]}>
           <em>Business and church plans coming in v2 — contact us for volume pricing.</em>
         </Text>
       </View>
@@ -214,7 +236,6 @@ export function Pricing({ onSelectPlan }: PricingProps) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8fafc',
     padding: 16,
   },
   header: {
@@ -224,13 +245,11 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 28,
     fontWeight: 'bold',
-    color: '#1e293b',
     textAlign: 'center',
     marginBottom: 12,
   },
   subtitle: {
     fontSize: 16,
-    color: '#64748b',
     textAlign: 'center',
     lineHeight: 24,
     marginBottom: 24,
@@ -239,7 +258,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'white',
     padding: 4,
     borderRadius: 12,
     shadowColor: '#000',
@@ -255,9 +273,6 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     alignItems: 'center',
   },
-  toggleActive: {
-    backgroundColor: '#6366f1',
-  },
   toggleText: {
     fontSize: 15,
     fontWeight: '600',
@@ -271,7 +286,6 @@ const styles = StyleSheet.create({
   },
   toggleLabel: {
     fontSize: 14,
-    color: '#94a3b8',
   },
   saveBadge: {
     backgroundColor: '#22c55e',
@@ -286,7 +300,6 @@ const styles = StyleSheet.create({
     color: 'white',
   },
   card: {
-    backgroundColor: 'white',
     borderRadius: 16,
     padding: 20,
     marginBottom: 16,
@@ -297,19 +310,11 @@ const styles = StyleSheet.create({
     elevation: 3,
     position: 'relative',
   },
-  cardHighlighted: {
-    borderWidth: 2,
-    borderColor: '#6366f1',
-  },
-  cardFree: {
-    backgroundColor: '#f1f5f9',
-  },
   popularBadge: {
     position: 'absolute',
     top: -12,
     left: '50%',
     marginLeft: -50,
-    backgroundColor: '#6366f1',
     paddingHorizontal: 16,
     paddingVertical: 6,
     borderRadius: 20,
@@ -325,7 +330,6 @@ const styles = StyleSheet.create({
   cardName: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#1e293b',
     marginBottom: 8,
   },
   priceContainer: {
@@ -335,17 +339,14 @@ const styles = StyleSheet.create({
   priceAmount: {
     fontSize: 36,
     fontWeight: 'bold',
-    color: '#1e293b',
   },
   pricePeriod: {
     fontSize: 16,
-    color: '#64748b',
     marginLeft: 4,
   },
   cardLimits: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
     borderRadius: 12,
     padding: 12,
     marginBottom: 16,
@@ -357,18 +358,15 @@ const styles = StyleSheet.create({
   limitDivider: {
     width: 1,
     height: 30,
-    backgroundColor: '#e2e8f0',
     marginHorizontal: 12,
   },
   limitLabel: {
     fontSize: 13,
-    color: '#64748b',
     marginBottom: 4,
   },
   limitValue: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#1e293b',
   },
   featuresList: {
     marginBottom: 20,
@@ -380,7 +378,6 @@ const styles = StyleSheet.create({
   },
   checkIcon: {
     fontSize: 16,
-    color: '#22c55e',
     fontWeight: 'bold',
     marginRight: 10,
     marginTop: 2,
@@ -388,23 +385,12 @@ const styles = StyleSheet.create({
   featureText: {
     flex: 1,
     fontSize: 14,
-    color: '#1e293b',
     lineHeight: 20,
-  },
-  featureComingSoon: {
-    color: '#94a3b8',
-    fontStyle: 'italic',
   },
   ctaButton: {
     paddingVertical: 14,
     borderRadius: 12,
     alignItems: 'center',
-  },
-  ctaPrimary: {
-    backgroundColor: '#6366f1',
-  },
-  ctaSecondary: {
-    backgroundColor: '#e2e8f0',
   },
   ctaDisabled: {
     opacity: 0.5,
@@ -413,25 +399,17 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
   },
-  ctaTextPrimary: {
-    color: 'white',
-  },
-  ctaTextSecondary: {
-    color: '#1e293b',
-  },
   footer: {
     paddingVertical: 24,
     paddingHorizontal: 8,
   },
   guarantee: {
     fontSize: 14,
-    color: '#64748b',
     textAlign: 'center',
     marginBottom: 12,
   },
   note: {
     fontSize: 13,
-    color: '#94a3b8',
     textAlign: 'center',
     fontStyle: 'italic',
   },

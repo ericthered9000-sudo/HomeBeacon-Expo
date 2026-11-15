@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import NetInfo from '@react-native-community/netinfo';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
@@ -23,7 +24,7 @@ import { ThemeName } from './src/config/theme';
 import { API_URL } from './src/config/api';
 import { logger } from './src/utils/logger';
 import { fetchWithRetry, safeJsonParse } from './src/utils/api';
-import { secureFetch, secureFetchJSON, checkSession, logout as authLogout } from './src/utils/auth';
+import { secureFetch, checkSession, logout as authLogout } from './src/utils/auth';
 import { unifiedTracking } from './src/services/UnifiedTrackingService';
 import { initBilling, checkEntitlement, type Tier } from './src/lib/subscriptions';
 
@@ -33,7 +34,11 @@ interface User {
   id: string;
   email: string;
   role: 'senior' | 'family';
+  displayName?: string;
 }
+
+// Persisted flag: pricing screen shown on first launch only.
+const PRICING_SEEN_KEY = 'hb_pricing_seen_v1';
 
 function AppContent() {
   const { colors, currentTheme, setTheme } = useThemeColors();
@@ -45,6 +50,7 @@ function AppContent() {
   const [alerts, setAlerts] = useState<string[]>([]);
   const [isOffline, setIsOffline] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
+  const [displayName, setDisplayName] = useState<string | undefined>(undefined);
 
   // Load saved theme on mount
   useEffect(() => {
@@ -79,27 +85,43 @@ function AppContent() {
     try {
       // Try to validate session via httpOnly cookie first
       const sessionResult = await checkSession();
-      
-      if (sessionResult.success && sessionResult.user) {
-        setUser(sessionResult.user);
 
-        // Check subscription status with custom Google Play Billing
-        await initBilling(sessionResult.user.id);
+      if (sessionResult.success && sessionResult.user) {
+        const normalizedUser: User = {
+          id: sessionResult.user.id,
+          email: sessionResult.user.email,
+          role: sessionResult.user.role,
+          displayName: sessionResult.user.displayName,
+        };
+        setUser(normalizedUser);
+
+        // Load persisted name if backend didn't return one
+        if (!normalizedUser.displayName) {
+          const cachedName = await AsyncStorage.getItem('homebeacon_display_name');
+          if (cachedName) {
+            normalizedUser.displayName = cachedName;
+            setDisplayName(cachedName);
+          }
+        } else {
+          await AsyncStorage.setItem('homebeacon_display_name', normalizedUser.displayName);
+          setDisplayName(normalizedUser.displayName);
+        }
+
+        // Check subscription status with Google Play Billing
+        await initBilling(normalizedUser.id);
         const { tier } = await checkEntitlement();
         setSubscriptionTier(tier);
 
-        // If free tier, route to pricing screen first
-        if (tier === 'free') {
+        const pricingSeen = await AsyncStorage.getItem(PRICING_SEEN_KEY);
+        if (tier === 'free' && pricingSeen !== 'true') {
           setAppState('pricing');
         } else {
-          setAppState(sessionResult.user.role === 'senior' ? 'senior' : 'family');
-          await fetchUserData(sessionResult.user);
+          setAppState(normalizedUser.role === 'senior' ? 'senior' : 'family');
+          await fetchUserData(normalizedUser);
         }
 
-        // Also store user locally for offline reference
-        await AsyncStorage.setItem('user', JSON.stringify(sessionResult.user));
+        await AsyncStorage.setItem('user', JSON.stringify(normalizedUser));
       } else {
-        // No valid session, go to auth
         setAppState('auth');
       }
     } catch (err) {
@@ -111,7 +133,7 @@ function AppContent() {
   const fetchUserData = async (userData: User) => {
     try {
       setFetchError(null);
-      
+
       if (userData.role === 'senior') {
         await fetchSeniorData(userData.id);
       } else {
@@ -125,7 +147,6 @@ function AppContent() {
 
   const fetchSeniorData = async (userId: string) => {
     try {
-      // Fetch wellness score with retry (auth via httpOnly cookie)
       const wellnessRes = await fetchWithRetry(`${API_URL}/api/v1/wellness/${userId}`, {
         credentials: 'include',
       });
@@ -136,7 +157,6 @@ function AppContent() {
         }
       }
 
-      // Fetch activities with retry (auth via httpOnly cookie)
       const activityRes = await fetchWithRetry(`${API_URL}/api/v1/activity/${userId}?limit=10`, {
         credentials: 'include',
       });
@@ -155,16 +175,15 @@ function AppContent() {
       }
     } catch (err) {
       logger.error('Failed to fetch senior data:', err);
-      // Don't throw - allow app to continue with partial data
     }
   };
 
   const fetchFamilyData = async (userId: string) => {
     try {
-      const connectionsRes = await fetchWithRetry(`${API_URL}/api/v1/connections/family/${userId}`, {
+      const connectionsRes = await fetchWithRetry(`${API_URL}/api/connections/family/${userId}`, {
         credentials: 'include',
       });
-      
+
       if (connectionsRes.ok) {
         const connections = await safeJsonParse(connectionsRes);
         if (connections && Array.isArray(connections) && connections.length > 0) {
@@ -176,33 +195,34 @@ function AppContent() {
       }
     } catch (err) {
       logger.error('Failed to fetch family data:', err);
-      // Don't throw - allow app to continue with partial data
     }
   };
 
   const handleAuth = async (userData: User) => {
     setUser(userData);
 
-    // Check subscription status after auth
+    if (userData.displayName) {
+      await AsyncStorage.setItem('homebeacon_display_name', userData.displayName);
+      setDisplayName(userData.displayName);
+    }
+
     await initBilling(userData.id);
     const { tier } = await checkEntitlement();
     setSubscriptionTier(tier);
 
-    // If free tier, route to pricing screen
-    if (tier === 'free') {
+    const pricingSeen = await AsyncStorage.getItem(PRICING_SEEN_KEY);
+    if (tier === 'free' && pricingSeen !== 'true') {
       setAppState('pricing');
       return;
     }
 
     setAppState(userData.role === 'senior' ? 'senior' : 'family');
     await fetchUserData(userData);
-    
-    // Start all tracking services for seniors (opt-in, default enabled)
+
     if (userData.role === 'senior') {
       try {
         const trackingEnabled = await AsyncStorage.getItem('passive-tracking-enabled');
         if (trackingEnabled !== 'false') {
-          // Default to enabled for new users, respects user choice for returning
           const result = await unifiedTracking.startAll();
           if (!result.success) {
             logger.error('Some tracking services failed to start:', result.errors);
@@ -217,8 +237,13 @@ function AppContent() {
   };
 
   const handlePricingComplete = async () => {
+    try {
+      await AsyncStorage.setItem(PRICING_SEEN_KEY, 'true');
+    } catch (err) {
+      logger.error('Failed to persist pricing seen flag:', err);
+    }
+
     if (user) {
-      // Re-check subscription after pricing is complete
       const { tier } = await checkEntitlement();
       setSubscriptionTier(tier);
       setAppState(user.role === 'senior' ? 'senior' : 'family');
@@ -226,16 +251,19 @@ function AppContent() {
     }
   };
 
+  const handleOpenUpgrade = () => {
+    setAppState('pricing');
+  };
+
   const handleLogout = async () => {
-    // Clear the httpOnly cookie via backend
     await authLogout();
-    // Clear local user data
     await AsyncStorage.removeItem('user');
     setUser(null);
     setAppState('auth');
     setWellnessScore(undefined);
     setActivities([]);
     setAlerts([]);
+    setDisplayName(undefined);
   };
 
   const handleBack = () => {
@@ -244,12 +272,12 @@ function AppContent() {
 
   const handleRecordActivity = async (type: string) => {
     if (!user || isOffline) return;
-    
+
     try {
       await fetchWithRetry(`${API_URL}/api/v1/activity`, {
         method: 'POST',
         credentials: 'include',
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
@@ -258,7 +286,7 @@ function AppContent() {
           value: { source: 'manual' },
         }),
       });
-      
+
       if (user.role === 'senior') {
         await fetchSeniorData(user.id);
       }
@@ -274,7 +302,7 @@ function AppContent() {
       const response = await fetchWithRetry(`${API_URL}/api/v1/checkin`, {
         method: 'POST',
         credentials: 'include',
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
@@ -300,12 +328,12 @@ function AppContent() {
 
   const handleRequestCheckIn = async (message: string) => {
     if (!user || isOffline) return;
-    
+
     try {
       await fetchWithRetry(`${API_URL}/api/v1/checkin`, {
         method: 'POST',
         credentials: 'include',
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
@@ -332,7 +360,14 @@ function AppContent() {
     await AsyncStorage.setItem('theme', newTheme);
   };
 
-  // Loading state
+  const handleUpdateDisplayName = (name: string) => {
+    if (user) {
+      const updated = { ...user, displayName: name };
+      setUser(updated);
+    }
+    setDisplayName(name);
+  };
+
   if (appState === 'loading') {
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: colors.surface }]}>
@@ -344,7 +379,6 @@ function AppContent() {
     );
   }
 
-  // Auth state
   if (appState === 'auth') {
     return (
       <ErrorBoundary>
@@ -358,7 +392,6 @@ function AppContent() {
     );
   }
 
-  // Pricing state
   if (appState === 'pricing' && user) {
     return (
       <ErrorBoundary>
@@ -368,6 +401,7 @@ function AppContent() {
             user={user}
             onSubscriptionComplete={handlePricingComplete}
             onSkip={handlePricingComplete}
+            onClose={() => setAppState(user.role === 'senior' ? 'senior' : 'family')}
             colors={colors}
           />
           <OfflineBanner />
@@ -377,7 +411,6 @@ function AppContent() {
     );
   }
 
-  // Senior state
   if (appState === 'senior' && user) {
     return (
       <ErrorBoundary>
@@ -389,6 +422,8 @@ function AppContent() {
           onBack={handleBack}
           onRecordActivity={handleRecordActivity}
           onCheckIn={handleCheckIn}
+          onUpgrade={handleOpenUpgrade}
+          onUpdateDisplayName={handleUpdateDisplayName}
           colors={colors}
           currentTheme={currentTheme}
           onChangeTheme={handleChangeTheme}
@@ -397,19 +432,18 @@ function AppContent() {
     );
   }
 
-  // Family state
   if (appState === 'family' && user) {
     return (
       <ErrorBoundary>
         <FamilyView
           user={user}
-          seniorName="Mom"
           wellnessScore={wellnessScore}
           activities={activities}
           alerts={alerts}
           onLogout={handleLogout}
           onBack={handleBack}
           onRequestCheckIn={handleRequestCheckIn}
+          onUpgrade={handleOpenUpgrade}
           colors={colors}
           currentTheme={currentTheme}
           onChangeTheme={handleChangeTheme}
@@ -418,7 +452,6 @@ function AppContent() {
     );
   }
 
-  // Fallback
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.surface }]}>
       <StatusBar barStyle="dark-content" backgroundColor={colors.surface} />
@@ -432,9 +465,11 @@ function AppContent() {
 
 export default function App() {
   return (
-    <ThemeProvider defaultTheme="serene">
-      <AppContent />
-    </ThemeProvider>
+    <SafeAreaProvider>
+      <ThemeProvider defaultTheme="serene">
+        <AppContent />
+      </ThemeProvider>
+    </SafeAreaProvider>
   );
 }
 

@@ -1,0 +1,2 @@
+package_name("com.homebeacon.app")
+json_key_file("fastlane/play-store-api.json")

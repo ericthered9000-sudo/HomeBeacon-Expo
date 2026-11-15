@@ -2,8 +2,7 @@
   "expo": {
     "name": "HomeBeacon",
     "slug": "homebeacon",
-    "version": "1.0.2",
-    "orientation": "portrait",
+    "version": "1.0.4",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "splash": {
@@ -17,12 +16,15 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.homebeacon.app",
-      "buildNumber": "2",
+      "buildNumber": "3",
       "infoPlist": {
         "NSMotionUsageDescription": "HomeBeacon uses motion data to track your daily activity for wellness scoring.",
         "NSHealthShareUsageDescription": "HomeBeacon reads step count from Apple Health for wellness tracking.",
         "NSHealthUpdateUsageDescription": "HomeBeacon writes wellness data to Apple Health.",
-        "UIBackgroundModes": ["fetch", "processing"]
+        "UIBackgroundModes": [
+          "fetch",
+          "processing"
+        ]
       }
     },
     "android": {
@@ -31,7 +33,7 @@
         "backgroundColor": "#4F46E5"
       },
       "package": "com.homebeacon.app",
-      "versionCode": 3,
+      "versionCode": 24,
       "permissions": [
         "INTERNET",
         "ACCESS_NETWORK_STATE",
@@ -39,7 +41,8 @@
         "VIBRATE",
         "WAKE_LOCK",
         "FOREGROUND_SERVICE",
-        "ACTIVITY_RECOGNITION"
+        "ACTIVITY_RECOGNITION",
+        "com.android.vending.BILLING"
       ]
     },
     "web": {
@@ -56,7 +59,7 @@
         {
           "android": {
             "compileSdkVersion": 36,
-            "targetSdkVersion": 35,
+            "targetSdkVersion": 36,
             "buildToolsVersion": "35.0.0"
           }
         }

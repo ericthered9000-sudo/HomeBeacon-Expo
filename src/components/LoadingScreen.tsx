@@ -5,19 +5,25 @@ import {
   ActivityIndicator,
   StyleSheet,
 } from 'react-native';
+import { ThemeColors } from '../config/theme';
 
 interface LoadingScreenProps {
   message?: string;
   color?: string;
+  colors?: ThemeColors;
 }
 
-export function LoadingScreen({ message, color = '#6366f1' }: LoadingScreenProps) {
+export function LoadingScreen({ message, color, colors }: LoadingScreenProps) {
+  const primaryColor = colors?.primary || '#006778';
+  const backgroundColor = colors?.background || '#f5f5f5';
+  const textColor = colors?.textSecondary || '#64748b';
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor }]}>
       <View style={styles.content}>
-        <ActivityIndicator size="large" color={color} />
+        <ActivityIndicator size="large" color={color || primaryColor} />
         {message && (
-          <Text style={styles.message}>{message}</Text>
+          <Text style={[styles.message, { color: textColor }]}>{message}</Text>
         )}
       </View>
     </View>
@@ -27,7 +33,6 @@ export function LoadingScreen({ message, color = '#6366f1' }: LoadingScreenProps
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8fafc',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -37,7 +42,6 @@ const styles = StyleSheet.create({
   },
   message: {
     fontSize: 14,
-    color: '#64748b',
     marginTop: 8,
   },
 });

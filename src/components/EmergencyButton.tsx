@@ -5,15 +5,35 @@ import {
   TouchableOpacity,
   StyleSheet,
   Modal,
-  Alert,
   Linking,
 } from 'react-native';
+import { ThemeColors } from '../config/theme';
 
 interface EmergencyButtonProps {
   onEmergencyCall?: () => void;
+  colors?: ThemeColors;
 }
 
-export function EmergencyButton({ onEmergencyCall }: EmergencyButtonProps) {
+// Default colors (Serene theme) - keeps existing behavior
+const defaultColors: ThemeColors = {
+  primary: '#006778',
+  primaryLight: '#86d2e5',
+  primaryDark: '#004e5c',
+  secondary: '#4D626C',
+  tertiary: '#5E799C',
+  background: '#f5f5f5',
+  surface: '#ffffff',
+  card: '#ffffff',
+  text: '#1a1a1a',
+  textSecondary: '#657a85',
+  border: '#e2e8f0',
+  error: '#dc2626',
+  success: '#22c55e',
+  warning: '#f97316',
+  sos: '#dc2626',
+};
+
+export function EmergencyButton({ onEmergencyCall, colors = defaultColors }: EmergencyButtonProps) {
   const [isHolding, setIsHolding] = useState(false);
   const [progress, setProgress] = useState(0);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -64,7 +84,7 @@ export function EmergencyButton({ onEmergencyCall }: EmergencyButtonProps) {
   return (
     <>
       <TouchableOpacity
-        style={styles.button}
+        style={[styles.button, { backgroundColor: colors.sos }]}
         onPressIn={() => setIsHolding(true)}
         onPressOut={() => setIsHolding(false)}
         activeOpacity={0.8}
@@ -90,26 +110,24 @@ export function EmergencyButton({ onEmergencyCall }: EmergencyButtonProps) {
         onRequestClose={handleCancel}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+          <View style={[styles.modalContent, { backgroundColor: colors.card }]}>
             <Text style={styles.modalIcon}>🚨</Text>
-            <Text style={styles.modalTitle}>Call 911?</Text>
-            <Text style={styles.modalMessage}>
+            <Text style={[styles.modalTitle, { color: colors.sos }]}>Call 911?</Text>
+            <Text style={[styles.modalMessage, { color: colors.textSecondary }]}>
               This will dial emergency services. Only use for actual emergencies.
             </Text>
             <View style={styles.modalButtons}>
               <TouchableOpacity
-                style={[styles.modalButton, styles.modalButtonCancel]}
+                style={[styles.modalButton, { backgroundColor: colors.border }]}
                 onPress={handleCancel}
               >
-                <Text style={styles.modalButtonText}>Cancel</Text>
+                <Text style={[styles.modalButtonText, { color: colors.text }]}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.modalButton, styles.modalButtonConfirm]}
+                style={[styles.modalButton, { backgroundColor: colors.sos }]}
                 onPress={handleConfirm}
               >
-                <Text style={[styles.modalButtonText, styles.modalButtonTextConfirm]}>
-                  Call 911
-                </Text>
+                <Text style={styles.modalButtonTextConfirm}>Call 911</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -121,7 +139,6 @@ export function EmergencyButton({ onEmergencyCall }: EmergencyButtonProps) {
 
 const styles = StyleSheet.create({
   button: {
-    backgroundColor: '#dc2626',
     borderRadius: 16,
     padding: 20,
     alignItems: 'center',
@@ -152,7 +169,7 @@ const styles = StyleSheet.create({
   progressContainer: {
     position: 'absolute',
     bottom: 0,
-  left: 0,
+    left: 0,
     right: 0,
     height: 4,
     backgroundColor: 'rgba(255,255,255,0.3)',
@@ -169,7 +186,6 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   modalContent: {
-    backgroundColor: 'white',
     borderRadius: 16,
     padding: 24,
     width: '100%',
@@ -183,12 +199,10 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#dc2626',
     marginBottom: 12,
   },
   modalMessage: {
     fontSize: 16,
-    color: '#64748b',
     textAlign: 'center',
     marginBottom: 24,
     lineHeight: 24,
@@ -204,18 +218,13 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
   },
-  modalButtonCancel: {
-    backgroundColor: '#e2e8f0',
-  },
-  modalButtonConfirm: {
-    backgroundColor: '#dc2626',
-  },
   modalButtonText: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#1e293b',
   },
   modalButtonTextConfirm: {
+    fontSize: 16,
+    fontWeight: '600',
     color: 'white',
   },
 });

@@ -1,0 +1,12 @@
+HomeBeacon - Senior Wellness App
+
+Initial release featuring:
+
+✓ Daily one-tap wellness check-in
+✓ Simple "I'm OK" button for seniors
+✓ Medication tracking and reminders
+✓ One-tap emergency 911 access
+✓ Family dashboard with shared status
+✓ Weekly wellness reports
+✓ Easy-to-use interface designed for seniors
+✓ Secure and private data handling

@@ -24,6 +24,7 @@ interface PricingScreenProps {
   user: any;
   onSubscriptionComplete: () => void;
   onSkip?: () => void;
+  onClose?: () => void;
   colors?: ThemeColors;
 }
 
@@ -55,7 +56,13 @@ interface Plan {
   features: string[];
 }
 
-export function PricingScreen({ user, onSubscriptionComplete, onSkip, colors = defaultColors }: PricingScreenProps) {
+export function PricingScreen({
+  user,
+  onSubscriptionComplete,
+  onSkip,
+  onClose,
+  colors = defaultColors,
+}: PricingScreenProps) {
   const insets = useSafeAreaInsets();
   const [billing, setBilling] = useState<'monthly' | 'annual'>('monthly');
   const [currentPlan, setCurrentPlan] = useState<string>('free');
@@ -122,11 +129,9 @@ export function PricingScreen({ user, onSubscriptionComplete, onSkip, colors = d
       const purchaseSuccess = await purchaseSubscription(packageId, tier);
 
       if (!purchaseSuccess) {
-        // Purchase was cancelled or failed - don't update UI
         return;
       }
 
-      // Server-side verification — only update UI if backend confirms
       const verification = await verifyPurchaseWithBackend();
       if (verification.success && verification.tier) {
         setCurrentPlan(verification.tier);
@@ -134,7 +139,6 @@ export function PricingScreen({ user, onSubscriptionComplete, onSkip, colors = d
         onSubscriptionComplete();
       } else {
         Alert.alert('Verification Pending', 'Your purchase is being verified. Please restart the app in a moment.');
-        // Refresh the subscription status in the background
         const status = await getSubscriptionStatus();
         if (status.tier !== 'free') {
           setCurrentPlan(status.tier);
@@ -143,7 +147,6 @@ export function PricingScreen({ user, onSubscriptionComplete, onSkip, colors = d
       }
     } catch (error: any) {
       if (error.message?.includes(' cancelled') || error.message?.includes('canceled')) {
-        // User cancelled, don't show error
         return;
       }
       Alert.alert('Error', error.message || 'Failed to complete purchase');
@@ -174,169 +177,213 @@ export function PricingScreen({ user, onSubscriptionComplete, onSkip, colors = d
     return featureMap[feature] || feature;
   };
 
+  const footerPaddingBottom = Math.max(insets.bottom + 12, 24);
+
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
-      showsVerticalScrollIndicator={false}
-    >
-      <View style={styles.header}>
-        <Text style={styles.title}>Choose Your Plan</Text>
-        <Text style={styles.subtitle}>
-          Start free, upgrade anytime. All plans include a 14-day free trial.
-        </Text>
-
-        <View style={styles.billingToggle}>
-          <TouchableOpacity
-            style={[styles.toggleButton, billing === 'monthly' && styles.toggleActive]}
-            onPress={() => setBilling('monthly')}
-          >
-            <Text style={[styles.toggleText, billing === 'monthly' && styles.toggleTextActive]}>
-              Monthly
-            </Text>
-          </TouchableOpacity>
-          <View style={styles.toggleSeparator}>
-            <Text style={styles.toggleLabel}>or</Text>
-          </View>
-          <TouchableOpacity
-            style={[styles.toggleButton, billing === 'annual' && styles.toggleActive]}
-            onPress={() => setBilling('annual')}
-          >
-            <Text style={[styles.toggleText, billing === 'annual' && styles.toggleTextActive]}>
-              Annual
-            </Text>
-            <View style={styles.saveBadge}>
-              <Text style={styles.saveText}>Save 17%</Text>
+    <View style={styles.wrapper}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.header}>
+          {onClose && (
+            <View style={styles.closeRow}>
+              <TouchableOpacity onPress={onClose} style={styles.closeButton}>
+                <Text style={styles.closeText}>✕ Close</Text>
+              </TouchableOpacity>
             </View>
-          </TouchableOpacity>
-        </View>
+          )}
+          <Text style={styles.title}>Choose Your Plan</Text>
+          <Text style={styles.subtitle}>
+            Start free, upgrade anytime. All plans include a 14-day free trial.
+          </Text>
 
-        {billingUnavailable && (
-          <View style={styles.unavailableBanner}>
-            <Text style={styles.unavailableText}>
-              Purchases unavailable on this device
-            </Text>
-          </View>
-        )}
-      </View>
-
-      {Object.entries(plans).map(([key, plan]) => {
-        const isCurrentPlan = currentPlan === key;
-        const isPremium = key === 'premium';
-        const isFree = key === 'free';
-
-        return (
-          <View
-            key={key}
-            style={[
-              styles.card,
-              isPremium && styles.cardHighlighted,
-              isCurrentPlan && styles.cardCurrent,
-              isFree && styles.cardFree,
-            ]}
-          >
-            {isPremium && (
-              <View style={styles.popularBadge}>
-                <Text style={styles.popularText}>Most Popular</Text>
-              </View>
-            )}
-
-            {isFree && !isCurrentPlan && (
-              <View style={styles.freeBadge}>
-                <Text style={styles.freeBadgeText}>START HERE - FREE</Text>
-              </View>
-            )}
-
-            {isCurrentPlan && (
-              <View style={styles.currentBadge}>
-                <Text style={styles.currentText}>Current Plan</Text>
-              </View>
-            )}
-
-            <View style={styles.cardHeader}>
-              <Text style={styles.cardName}>
-                {key.charAt(0).toUpperCase() + key.slice(1)}
-              </Text>
-              <View style={styles.priceContainer}>
-                <Text style={styles.priceAmount}>{getPrice(plan)}</Text>
-              </View>
-            </View>
-
-            <View style={styles.cardLimits}>
-              <View style={styles.limitItem}>
-                <Text style={styles.limitLabel}>Seniors</Text>
-                <Text style={styles.limitValue}>
-                  {plan.max_seniors === -1 ? '∞' : plan.max_seniors}
-                </Text>
-              </View>
-              <View style={styles.limitDivider} />
-              <View style={styles.limitItem}>
-                <Text style={styles.limitLabel}>Family</Text>
-                <Text style={styles.limitValue}>
-                  {plan.max_family_members === -1 ? '∞' : plan.max_family_members}
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.featuresList}>
-              {plan.features.map((feature, idx) => (
-                <View key={idx} style={styles.featureItem}>
-                  <Text style={styles.checkIcon}>✓</Text>
-                  <Text style={styles.featureText}>{formatFeature(feature)}</Text>
-                </View>
-              ))}
-            </View>
-
+          <View style={styles.billingToggle}>
             <TouchableOpacity
-              style={[
-                styles.ctaButton,
-                isPremium ? styles.ctaPrimary : styles.ctaSecondary,
-                isCurrentPlan && styles.ctaCurrent,
-              ]}
-              onPress={() => handleSelectPlan(key)}
-              disabled={purchasing || isCurrentPlan || (billingUnavailable && key !== 'free')}
+              style={[styles.toggleButton, billing === 'monthly' && styles.toggleActive]}
+              onPress={() => setBilling('monthly')}
             >
-              {purchasing ? (
-                <ActivityIndicator color="white" />
-              ) : (
-                <Text style={[
-                  styles.ctaText,
-                  isPremium ? styles.ctaTextPrimary : styles.ctaTextSecondary,
-                ]}>
-                  {isCurrentPlan ? 'Current' : key === 'free' ? 'Start Free - 1 senior, daily wellness check-in' : 'Subscribe'}
-                </Text>
-              )}
+              <Text style={[styles.toggleText, billing === 'monthly' && styles.toggleTextActive]}>
+                Monthly
+              </Text>
+            </TouchableOpacity>
+            <View style={styles.toggleSeparator}>
+              <Text style={styles.toggleLabel}>or</Text>
+            </View>
+            <TouchableOpacity
+              style={[styles.toggleButton, billing === 'annual' && styles.toggleActive]}
+              onPress={() => setBilling('annual')}
+            >
+              <Text style={[styles.toggleText, billing === 'annual' && styles.toggleTextActive]}>
+                Annual
+              </Text>
+              <View style={styles.saveBadge}>
+                <Text style={styles.saveText}>Save 17%</Text>
+              </View>
             </TouchableOpacity>
           </View>
-        );
-      })}
 
-      {onSkip && currentPlan === 'free' && (
-        <View style={styles.freePlanAction}>
+          {billingUnavailable && (
+            <View style={styles.unavailableBanner}>
+              <Text style={styles.unavailableText}>
+                Purchases unavailable on this device
+              </Text>
+            </View>
+          )}
+        </View>
+
+        {Object.entries(plans).map(([key, plan]) => {
+          const isCurrentPlan = currentPlan === key;
+          const isPremium = key === 'premium';
+          const isFree = key === 'free';
+
+          return (
+            <View
+              key={key}
+              style={[
+                styles.card,
+                isPremium && styles.cardHighlighted,
+                isCurrentPlan && styles.cardCurrent,
+                isFree && styles.cardFree,
+              ]}
+            >
+              {isPremium && (
+                <View style={styles.popularBadge}>
+                  <Text style={styles.popularText}>Most Popular</Text>
+                </View>
+              )}
+
+              {isFree && !isCurrentPlan && (
+                <View style={styles.freeBadge}>
+                  <Text style={styles.freeBadgeText}>START HERE - FREE</Text>
+                </View>
+              )}
+
+              {isCurrentPlan && (
+                <View style={styles.currentBadge}>
+                  <Text style={styles.currentText}>Current Plan</Text>
+                </View>
+              )}
+
+              <View style={styles.cardHeader}>
+                <Text style={styles.cardName}>
+                  {key.charAt(0).toUpperCase() + key.slice(1)}
+                </Text>
+                <View style={styles.priceContainer}>
+                  <Text style={styles.priceAmount}>{getPrice(plan)}</Text>
+                </View>
+              </View>
+
+              <View style={styles.cardLimits}>
+                <View style={styles.limitItem}>
+                  <Text style={styles.limitLabel}>Seniors</Text>
+                  <Text style={styles.limitValue}>
+                    {plan.max_seniors === -1 ? '∞' : plan.max_seniors}
+                  </Text>
+                </View>
+                <View style={styles.limitDivider} />
+                <View style={styles.limitItem}>
+                  <Text style={styles.limitLabel}>Family</Text>
+                  <Text style={styles.limitValue}>
+                    {plan.max_family_members === -1 ? '∞' : plan.max_family_members}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.featuresList}>
+                {plan.features.map((feature, idx) => (
+                  <View key={idx} style={styles.featureItem}>
+                    <Text style={styles.checkIcon}>✓</Text>
+                    <Text style={styles.featureText}>{formatFeature(feature)}</Text>
+                  </View>
+                ))}
+              </View>
+
+              <TouchableOpacity
+                style={[
+                  styles.ctaButton,
+                  isPremium ? styles.ctaPrimary : styles.ctaSecondary,
+                  isCurrentPlan && styles.ctaCurrent,
+                ]}
+                onPress={() => handleSelectPlan(key)}
+                disabled={purchasing || isCurrentPlan || (billingUnavailable && key !== 'free')}
+              >
+                {purchasing ? (
+                  <ActivityIndicator color="white" />
+                ) : (
+                  <Text style={[
+                    styles.ctaText,
+                    isPremium ? styles.ctaTextPrimary : styles.ctaTextSecondary,
+                  ]}>
+                    {isCurrentPlan ? 'Current' : key === 'free' ? 'Start Free - 1 senior, daily wellness check-in' : 'Subscribe'}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          );
+        })}
+
+        <View style={styles.footer}>
+          <Text style={styles.guarantee}>
+            🔒 No credit card required for free tier. Cancel anytime.
+          </Text>
+        </View>
+      </ScrollView>
+
+      {/* Fixed footer: skip/continue or close. Never rendered inside the ScrollView. */}
+      <View
+        style={[
+          styles.fixedFooter,
+          {
+            paddingBottom: footerPaddingBottom,
+            minHeight: 64 + insets.bottom,
+          },
+        ]}
+      >
+        {onSkip && currentPlan === 'free' && (
           <TouchableOpacity onPress={onSkip} style={styles.continueFreeButton}>
             <Text style={styles.continueFreeText}>Continue with Free Plan</Text>
           </TouchableOpacity>
-        </View>
-      )}
-
-      <View style={styles.footer}>
-        <Text style={styles.guarantee}>
-          🔒 No credit card required for free tier. Cancel anytime.
-        </Text>
+        )}
+        {onClose && !onSkip && (
+          <TouchableOpacity onPress={onClose} style={styles.continueFreeButton}>
+            <Text style={styles.continueFreeText}>Close</Text>
+          </TouchableOpacity>
+        )}
       </View>
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  wrapper: {
     flex: 1,
     backgroundColor: '#f8fafc',
+  },
+  scroll: {
+    flex: 1,
+  },
+  scrollContent: {
     padding: 16,
+    paddingBottom: 24,
   },
   header: {
     paddingVertical: 24,
     paddingHorizontal: 8,
+  },
+  closeRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginBottom: 12,
+  },
+  closeButton: {
+    padding: 8,
+  },
+  closeText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#64748b',
   },
   title: {
     fontSize: 28,
@@ -562,7 +609,7 @@ const styles = StyleSheet.create({
     color: '#1e293b',
   },
   footer: {
-    paddingVertical: 24,
+    paddingVertical: 8,
     paddingHorizontal: 8,
     alignItems: 'center',
   },
@@ -572,11 +619,14 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 12,
   },
-  freePlanAction: {
-    paddingHorizontal: 8,
-    paddingTop: 8,
-    paddingBottom: 16,
-    alignItems: 'center',
+  fixedFooter: {
+    backgroundColor: '#ffffff',
+    borderTopWidth: 1,
+    borderTopColor: '#e2e8f0',
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    justifyContent: 'center',
+    minHeight: 64,
   },
   continueFreeButton: {
     width: '100%',

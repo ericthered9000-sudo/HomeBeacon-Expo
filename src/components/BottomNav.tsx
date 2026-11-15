@@ -5,6 +5,7 @@ import {
   TouchableOpacity,
   StyleSheet,
 } from 'react-native';
+import { ThemeColors } from '../config/theme';
 
 interface NavItem {
   id: string;
@@ -16,25 +17,56 @@ interface NavItem {
 interface BottomNavProps {
   items: NavItem[];
   activeId: string;
+  colors?: ThemeColors;
 }
 
-export function BottomNav({ items, activeId }: BottomNavProps) {
+// Default colors (Serene theme)
+const defaultColors: ThemeColors = {
+  primary: '#006778',
+  primaryLight: '#86d2e5',
+  primaryDark: '#004e5c',
+  secondary: '#4D626C',
+  tertiary: '#5E799C',
+  background: '#f5f5f5',
+  surface: '#ffffff',
+  card: '#ffffff',
+  text: '#1a1a1a',
+  textSecondary: '#657a85',
+  border: '#e2e8f0',
+  error: '#dc2626',
+  success: '#22c55e',
+  warning: '#f97316',
+  sos: '#dc2626',
+};
+
+export function BottomNav({ items, activeId, colors = defaultColors }: BottomNavProps) {
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { borderTopColor: colors.border }]}>
       {items.map((item) => (
         <TouchableOpacity
           key={item.id}
-          style={[styles.item, activeId === item.id ? styles.active : styles.inactive]}
+          style={[
+            styles.item,
+            activeId === item.id && { backgroundColor: colors.primaryLight + '20' },
+            activeId === item.id && styles.active,
+            activeId !== item.id && styles.inactive,
+          ]}
           onPress={item.onClick}
           activeOpacity={0.7}
           accessibilityLabel={item.label}
           accessibilityRole="tab"
           accessibilityState={{ selected: activeId === item.id }}
         >
-          <Text style={[styles.icon, activeId === item.id ? styles.iconActive : styles.iconInactive]}>
+          <Text style={[
+            styles.icon,
+            { color: activeId === item.id ? colors.primary : colors.secondary }
+          ]}>
             {item.icon}
           </Text>
-          <Text style={[styles.label, activeId === item.id ? styles.labelActive : styles.labelInactive]}>
+          <Text style={[
+            styles.label,
+            { color: activeId === item.id ? colors.primary : colors.textSecondary }
+          ]}>
             {item.label}
           </Text>
         </TouchableOpacity>
@@ -48,7 +80,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     backgroundColor: 'white',
     borderTopWidth: 1,
-    borderTopColor: '#e2e8f0',
     paddingBottom: 8,
     paddingTop: 8,
     shadowColor: '#000',
@@ -64,7 +95,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   active: {
-    backgroundColor: 'rgba(99, 102, 241, 0.1)',
     borderRadius: 12,
     marginHorizontal: 4,
   },
@@ -75,20 +105,8 @@ const styles = StyleSheet.create({
     fontSize: 24,
     marginBottom: 2,
   },
-  iconActive: {
-    color: '#6366f1',
-  },
-  iconInactive: {
-    color: '#64748b',
-  },
   label: {
     fontSize: 12,
     fontWeight: '600',
-  },
-  labelActive: {
-    color: '#6366f1',
-  },
-  labelInactive: {
-    color: '#64748b',
   },
 });

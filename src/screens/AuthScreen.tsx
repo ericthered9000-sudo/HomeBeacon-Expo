@@ -13,19 +13,48 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_URL } from '../config/api';
+import { ThemeColors } from '../config/theme';
+import { login, register } from '../utils/auth';
 
 interface AuthProps {
-  onAuth: (user: any, token: string) => void;
+  onAuth: (user: any) => void;
+  colors?: ThemeColors;
 }
 
-export function AuthScreen({ onAuth }: AuthProps) {
+// Default colors
+const defaultColors: ThemeColors = {
+  primary: '#006778',
+  primaryLight: '#86d2e5',
+  primaryDark: '#004e5c',
+  secondary: '#4D626C',
+  tertiary: '#5E799C',
+  background: '#f5f5f5',
+  surface: '#ffffff',
+  card: '#ffffff',
+  text: '#1a1a1a',
+  textSecondary: '#657a85',
+  border: '#e2e8f0',
+  error: '#dc2626',
+  success: '#22c55e',
+  warning: '#f97316',
+  sos: '#dc2626',
+};
+
+export function AuthScreen({ onAuth, colors = defaultColors }: AuthProps) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [displayName, setDisplayName] = useState('');
   const [role, setRole] = useState<'senior' | 'family'>('senior');
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+
+  const validateEmail = (email: string) => {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email)) return 'Please enter a valid email address';
+    return null;
+  };
 
   const validatePassword = (pass: string) => {
     if (pass.length < 12) return 'Password must be at least 12 characters';
@@ -41,6 +70,11 @@ export function AuthScreen({ onAuth }: AuthProps) {
       Alert.alert('Error', 'Please enter your email');
       return;
     }
+    const emailError = validateEmail(email.trim());
+    if (emailError) {
+      Alert.alert('Invalid Email', emailError);
+      return;
+    }
     if (!password) {
       Alert.alert('Error', 'Please enter your password');
       return;
@@ -48,22 +82,15 @@ export function AuthScreen({ onAuth }: AuthProps) {
 
     setIsLoading(true);
     try {
-      const response = await fetch(`${API_URL}/api/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      });
+      const result = await login(email.trim(), password);
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Login failed');
+      if (!result.success) {
+        throw new Error(result.error || 'Login failed');
       }
 
-      if (data.token) {
-        await AsyncStorage.setItem('token', data.token);
-        await AsyncStorage.setItem('user', JSON.stringify(data.user));
-        onAuth(data.user, data.token);
+      if (result.user) {
+        await AsyncStorage.setItem('user', JSON.stringify(result.user));
+        onAuth(result.user);
       }
     } catch (error: any) {
       Alert.alert('Login Failed', error.message || 'Please check your credentials and try again');
@@ -77,7 +104,12 @@ export function AuthScreen({ onAuth }: AuthProps) {
       Alert.alert('Error', 'Please enter your email');
       return;
     }
-    
+    const emailError = validateEmail(email.trim());
+    if (emailError) {
+      Alert.alert('Invalid Email', emailError);
+      return;
+    }
+
     const passwordError = validatePassword(password);
     if (passwordError) {
       Alert.alert('Invalid Password', passwordError);
@@ -91,22 +123,18 @@ export function AuthScreen({ onAuth }: AuthProps) {
 
     setIsLoading(true);
     try {
-      const response = await fetch(`${API_URL}/api/auth/register`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, role }),
-      });
+      const result = await register(email.trim(), password, role, displayName.trim() || undefined);
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Registration failed');
+      if (!result.success) {
+        throw new Error(result.error || 'Registration failed');
       }
 
-      if (data.token) {
-        await AsyncStorage.setItem('token', data.token);
-        await AsyncStorage.setItem('user', JSON.stringify(data.user));
-        onAuth(data.user, data.token);
+      if (result.user) {
+        if (displayName.trim()) {
+          await AsyncStorage.setItem('homebeacon_display_name', displayName.trim());
+        }
+        await AsyncStorage.setItem('user', JSON.stringify(result.user));
+        onAuth(result.user);
         Alert.alert('Success', 'Account created successfully!');
       }
     } catch (error: any) {
@@ -168,22 +196,40 @@ export function AuthScreen({ onAuth }: AuthProps) {
             editable={!isLoading}
           />
 
+          {mode === 'register' && (
+            <>
+              <Text style={styles.label}>Your Name (optional)</Text>
+              <TextInput
+                style={styles.input}
+                value={displayName}
+                onChangeText={setDisplayName}
+                placeholder="e.g., James"
+                autoCapitalize="words"
+                autoCorrect={false}
+                editable={!isLoading}
+              />
+            </>
+          )}
+
           <Text style={styles.label}>Password</Text>
           <View style={styles.passwordContainer}>
             <TextInput
               style={[styles.input, styles.passwordInput]}
               value={password}
               onChangeText={setPassword}
-              placeholder="••••••••••••"
+              placeholder="Enter password"
+              placeholderTextColor={colors.textSecondary}
               secureTextEntry={!showPassword}
               autoCapitalize="none"
+              autoCorrect={false}
+              textContentType="password"
               editable={!isLoading}
             />
             <TouchableOpacity
               style={styles.showPasswordButton}
               onPress={() => setShowPassword(!showPassword)}
             >
-              <Text style={styles.showPasswordText}>
+              <Text style={[styles.showPasswordText, { color: colors.primary }]}>
                 {showPassword ? 'Hide' : 'Show'}
               </Text>
             </TouchableOpacity>
@@ -196,9 +242,12 @@ export function AuthScreen({ onAuth }: AuthProps) {
                 style={styles.input}
                 value={confirmPassword}
                 onChangeText={setConfirmPassword}
-                placeholder="••••••••••••"
+                placeholder="Confirm password"
+                placeholderTextColor={colors.textSecondary}
                 secureTextEntry
                 autoCapitalize="none"
+                autoCorrect={false}
+                textContentType="password"
                 editable={!isLoading}
               />
 
@@ -344,6 +393,7 @@ const styles = StyleSheet.create({
     padding: 16,
     fontSize: 16,
     backgroundColor: 'white',
+    color: '#1e293b',
   },
   passwordContainer: {
     position: 'relative',

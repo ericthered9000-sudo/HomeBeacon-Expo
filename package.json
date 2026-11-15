@@ -1,6 +1,6 @@
 {
   "name": "homebeacon-expo",
-  "version": "1.0.2",
+  "version": "1.0.4",
   "main": "index.ts",
   "scripts": {
     "start": "expo start",
@@ -9,10 +9,8 @@
     "web": "expo start --web"
   },
   "dependencies": {
-    "@capacitor/android": "^8.3.1",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-community/netinfo": "11.5.2",
-    "@revenuecat/purchases-capacitor": "^13.0.1",
     "axios": "^1.13.6",
     "expo": "~55.0.8",
     "expo-background-fetch": "~55.0.10",

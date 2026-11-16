@@ -15,6 +15,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_URL } from '../config/api';
 import { ThemeColors } from '../config/theme';
 import { login, register } from '../utils/auth';
+import { saveDisplayName } from '../utils/displayName';
 
 interface AuthProps {
   onAuth: (user: any) => void;
@@ -131,7 +132,7 @@ export function AuthScreen({ onAuth, colors = defaultColors }: AuthProps) {
 
       if (result.user) {
         if (displayName.trim()) {
-          await AsyncStorage.setItem('homebeacon_display_name', displayName.trim());
+          await saveDisplayName(result.user.id, displayName.trim());
         }
         await AsyncStorage.setItem('user', JSON.stringify(result.user));
         onAuth(result.user);

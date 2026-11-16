@@ -10,6 +10,7 @@ import {
   Modal,
   TextInput,
   Alert,
+  BackHandler,
 } from 'react-native';
 import { ThemeColors } from '../config/theme';
 import { API_URL } from '../config/api';
@@ -60,6 +61,7 @@ export function MedicationsScreen({
   const [formTimes, setFormTimes] = useState('08:00');
   const [formInstructions, setFormInstructions] = useState('');
   const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   useEffect(() => {
     if (user?.id) {
@@ -69,6 +71,27 @@ export function MedicationsScreen({
       setLoading(false);
     }
   }, [user?.id]);
+
+  useEffect(() => {
+    const backAction = () => {
+      if (modalVisible) {
+        setModalVisible(false);
+        return true;
+      }
+      onBack();
+      return true;
+    };
+
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', backAction);
+
+    return () => backHandler.remove();
+  }, [onBack, modalVisible]);
+
+  useEffect(() => {
+    if (!feedback) return;
+    const timer = setTimeout(() => setFeedback(null), 2000);
+    return () => clearTimeout(timer);
+  }, [feedback]);
 
   const fetchMedications = async (userId: string) => {
     try {
@@ -244,9 +267,13 @@ export function MedicationsScreen({
       });
       if (res.ok) {
         await fetchMedications(user.id);
+        setFeedback({ message: 'Medication skipped', type: 'success' });
+      } else {
+        setFeedback({ message: 'Failed to skip medication', type: 'error' });
       }
     } catch (err: any) {
       logger.error('Failed to mark medication as skipped', err);
+      setFeedback({ message: 'Failed to skip medication', type: 'error' });
     }
   };
 
@@ -293,7 +320,7 @@ export function MedicationsScreen({
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       {/* Header */}
       <View style={[styles.header, { backgroundColor: colors.primary }]}>
-        <TouchableOpacity onPress={onBack} style={styles.backButton}>
+        <TouchableOpacity onPress={onBack} style={styles.backButton} hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}>
           <Text style={styles.backText}>← Back</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>💊 Medications</Text>
@@ -301,6 +328,17 @@ export function MedicationsScreen({
       </View>
 
       <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+        {feedback && (
+          <View
+            style={[
+              styles.feedbackToast,
+              { backgroundColor: feedback.type === 'success' ? colors.success : colors.error },
+            ]}
+          >
+            <Text style={styles.feedbackText}>{feedback.message}</Text>
+          </View>
+        )}
+
         {totalCount > 0 && (
           <View style={[styles.adherenceCard, { backgroundColor: colors.card }]}>
             <Text style={[styles.adherenceTitle, { color: colors.text }]}>Today's Progress</Text>
@@ -843,6 +881,19 @@ const styles = StyleSheet.create({
   },
   deleteButtonText: {
     fontSize: 16,
+    fontWeight: '600',
+  },
+  feedbackToast: {
+    marginHorizontal: 16,
+    marginTop: 16,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  feedbackText: {
+    color: 'white',
+    fontSize: 14,
     fontWeight: '600',
   },
 });

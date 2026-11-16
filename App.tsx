@@ -25,6 +25,7 @@ import { API_URL } from './src/config/api';
 import { logger } from './src/utils/logger';
 import { fetchWithRetry, safeJsonParse } from './src/utils/api';
 import { secureFetch, checkSession, logout as authLogout } from './src/utils/auth';
+import { loadDisplayName, saveDisplayName, clearDisplayNameKeys } from './src/utils/displayName';
 import { unifiedTracking } from './src/services/UnifiedTrackingService';
 import { initBilling, checkEntitlement, type Tier } from './src/lib/subscriptions';
 
@@ -97,13 +98,13 @@ function AppContent() {
 
         // Load persisted name if backend didn't return one
         if (!normalizedUser.displayName) {
-          const cachedName = await AsyncStorage.getItem('homebeacon_display_name');
+          const cachedName = await loadDisplayName(normalizedUser.id);
           if (cachedName) {
             normalizedUser.displayName = cachedName;
             setDisplayName(cachedName);
           }
         } else {
-          await AsyncStorage.setItem('homebeacon_display_name', normalizedUser.displayName);
+          await saveDisplayName(normalizedUser.id, normalizedUser.displayName);
           setDisplayName(normalizedUser.displayName);
         }
 
@@ -202,7 +203,7 @@ function AppContent() {
     setUser(userData);
 
     if (userData.displayName) {
-      await AsyncStorage.setItem('homebeacon_display_name', userData.displayName);
+      await saveDisplayName(userData.id, userData.displayName);
       setDisplayName(userData.displayName);
     }
 
@@ -258,6 +259,7 @@ function AppContent() {
   const handleLogout = async () => {
     await authLogout();
     await AsyncStorage.removeItem('user');
+    await clearDisplayNameKeys();
     setUser(null);
     setAppState('auth');
     setWellnessScore(undefined);

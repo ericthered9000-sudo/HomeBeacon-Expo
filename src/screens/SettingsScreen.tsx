@@ -16,6 +16,7 @@ import { ThemeColors, ThemeName } from '../config/theme';
 import { unifiedTracking, TrackingStatus } from '../services/UnifiedTrackingService';
 import { API_URL } from '../config/api';
 import { deleteAccount, secureFetchJSON } from '../utils/auth';
+import { saveDisplayName } from '../utils/displayName';
 import appConfig from '../../app.json';
 
 interface SettingsScreenProps {
@@ -78,7 +79,9 @@ export function SettingsScreen({
       });
       const data = await response.json();
       if (response.ok && data.success) {
-        await AsyncStorage.setItem('homebeacon_display_name', name);
+        if (user?.id) {
+          await saveDisplayName(user.id, name);
+        }
         Alert.alert('Profile Updated', `Your display name is now ${name}.`);
       } else {
         setNameError(data.error || 'Failed to update profile');

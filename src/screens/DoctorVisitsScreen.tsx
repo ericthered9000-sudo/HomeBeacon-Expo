@@ -10,6 +10,7 @@ import {
   TextInput,
   ActivityIndicator,
   Alert,
+  BackHandler,
 } from 'react-native';
 import { ThemeColors } from '../config/theme';
 import { API_URL } from '../config/api';
@@ -67,6 +68,21 @@ export function DoctorVisitsScreen({
       setLoading(false);
     }
   }, [userId]);
+
+  useEffect(() => {
+    const backAction = () => {
+      if (modalVisible) {
+        setModalVisible(false);
+        return true;
+      }
+      onBack();
+      return true;
+    };
+
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', backAction);
+
+    return () => backHandler.remove();
+  }, [onBack, modalVisible]);
 
   const fetchVisits = async (uid: string) => {
     try {
@@ -163,9 +179,19 @@ export function DoctorVisitsScreen({
       };
 
       if (editingVisit) {
+        // Send snake_case row fields for existing visits to be safe with server normalization
+        const updatePayload = {
+          userId,
+          doctor_name: name,
+          specialty: specialty.trim() || undefined,
+          date_time: dateTime,
+          location: location.trim() || undefined,
+          notes: notes.trim() || undefined,
+          reminder_days_before: parseInt(reminderDays || '1', 10) || 1,
+        };
         const res = await secureFetchJSON(`${API_URL}/api/v1/visits/${editingVisit.id}`, {
           method: 'PUT',
-          body: JSON.stringify(payload),
+          body: JSON.stringify(updatePayload),
         });
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
@@ -254,7 +280,7 @@ export function DoctorVisitsScreen({
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
         <View style={[styles.header, { backgroundColor: colors.primary }]}>
-          <TouchableOpacity onPress={onBack} style={styles.backButton}>
+          <TouchableOpacity onPress={onBack} style={styles.backButton} hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}>
             <Text style={styles.backText}>← Back</Text>
           </TouchableOpacity>
           <Text style={styles.headerTitle}>📅 Appointments</Text>
@@ -272,7 +298,7 @@ export function DoctorVisitsScreen({
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
         <View style={[styles.header, { backgroundColor: colors.primary }]}>
-          <TouchableOpacity onPress={onBack} style={styles.backButton}>
+          <TouchableOpacity onPress={onBack} style={styles.backButton} hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}>
             <Text style={styles.backText}>← Back</Text>
           </TouchableOpacity>
           <Text style={styles.headerTitle}>📅 Appointments</Text>
@@ -295,7 +321,7 @@ export function DoctorVisitsScreen({
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       {/* Header */}
       <View style={[styles.header, { backgroundColor: colors.primary }]}>
-        <TouchableOpacity onPress={onBack} style={styles.backButton}>
+        <TouchableOpacity onPress={onBack} style={styles.backButton} hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}>
           <Text style={styles.backText}>← Back</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>📅 Appointments</Text>

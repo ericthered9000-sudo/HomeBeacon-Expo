@@ -172,14 +172,13 @@ export function FamilyView({
     );
   }
 
-  // Appointments full-screen (read-only for family)
+  // Appointments full-screen (family can schedule for connected senior)
   if (activeTab === 'appointments' && seniorId) {
     return (
       <DoctorVisitsScreen
         colors={colors}
         onBack={() => setActiveTab('wellness')}
         userId={seniorId}
-        readOnly
       />
     );
   }

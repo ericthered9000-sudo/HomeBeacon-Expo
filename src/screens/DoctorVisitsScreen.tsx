@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   Alert,
   BackHandler,
+  RefreshControl,
 } from 'react-native';
 import { ThemeColors } from '../config/theme';
 import { API_URL } from '../config/api';
@@ -59,6 +60,7 @@ export function DoctorVisitsScreen({
   const [notes, setNotes] = useState('');
   const [reminderDays, setReminderDays] = useState('1');
   const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     if (userId) {
@@ -84,9 +86,11 @@ export function DoctorVisitsScreen({
     return () => backHandler.remove();
   }, [onBack, modalVisible]);
 
-  const fetchVisits = async (uid: string) => {
+  const fetchVisits = async (uid: string, isRefresh = false) => {
     try {
-      setLoading(true);
+      if (!isRefresh) {
+        setLoading(true);
+      }
       setError(null);
       const res = await secureFetch(`${API_URL}/api/v1/visits/user/${uid}`, {
         credentials: 'include',
@@ -108,8 +112,19 @@ export function DoctorVisitsScreen({
       logger.error('Visits fetch error', err);
       setError('Failed to load appointments');
     } finally {
-      setLoading(false);
+      if (!isRefresh) {
+        setLoading(false);
+      }
     }
+  };
+
+  const onRefresh = async () => {
+    if (!userId) {
+      return;
+    }
+    setRefreshing(true);
+    await fetchVisits(userId, true);
+    setRefreshing(false);
   };
 
   const parseDateTime = () => {
@@ -328,7 +343,18 @@ export function DoctorVisitsScreen({
         <View style={styles.placeholder} />
       </View>
 
-      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        style={styles.scrollView}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={[colors.primary]}
+            tintColor={colors.primary}
+          />
+        }
+      >
         {upcomingAppointments.length > 0 && (
           <View style={[styles.summaryCard, { backgroundColor: colors.card }]}>
             <View style={styles.summaryIcon}>
@@ -618,7 +644,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     padding: 16,
-    paddingTop: 10,
+    paddingTop: 40,
   },
   backButton: {
     padding: 8,

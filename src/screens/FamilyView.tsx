@@ -286,7 +286,7 @@ export function FamilyView({
             <LoadingSpinner size="large" fullScreen />
           </View>
         ) : (
-          <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+          <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
             {!seniorId ? (
               renderNotConnected()
             ) : (

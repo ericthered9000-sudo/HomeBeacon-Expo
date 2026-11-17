@@ -2,7 +2,7 @@
   "expo": {
     "name": "HomeBeacon",
     "slug": "homebeacon",
-    "version": "1.0.6",
+    "version": "1.0.7",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "splash": {
@@ -16,7 +16,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.homebeacon.app",
-      "buildNumber": "26",
+      "buildNumber": "27",
       "infoPlist": {
         "NSMotionUsageDescription": "HomeBeacon uses motion data to track your daily activity for wellness scoring.",
         "NSHealthShareUsageDescription": "HomeBeacon reads step count from Apple Health for wellness tracking.",
@@ -33,7 +33,8 @@
         "backgroundColor": "#4F46E5"
       },
       "package": "com.homebeacon.app",
-      "versionCode": 26,
+      "versionCode": 27,
+      "softwareKeyboardLayoutMode": "resize",
       "permissions": [
         "INTERNET",
         "ACCESS_NETWORK_STATE",

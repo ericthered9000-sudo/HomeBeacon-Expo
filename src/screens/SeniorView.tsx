@@ -8,6 +8,7 @@ import {
   SafeAreaView,
   Alert,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { API_URL } from '../config/api';
 import { EmergencyButton } from '../components/EmergencyButton';
 import { BottomNav } from '../components/BottomNav';
@@ -31,6 +32,7 @@ interface SeniorViewProps {
   onCheckIn: () => void;
   onUpgrade?: () => void;
   onUpdateDisplayName?: (name: string) => void;
+  feedback?: { type: 'success' | 'error'; message: string } | null;
   colors: ThemeColors;
   currentTheme: ThemeName;
   onChangeTheme: (theme: ThemeName) => void;
@@ -46,10 +48,12 @@ export function SeniorView({
   onCheckIn,
   onUpgrade,
   onUpdateDisplayName,
+  feedback,
   colors,
   currentTheme,
   onChangeTheme,
 }: SeniorViewProps) {
+  const insets = useSafeAreaInsets();
   const [navSection, setNavSection] = useState<'home' | 'meds' | 'appts' | 'settings' | 'reports'>('home');
   const [loading, setLoading] = useState(false);
   const [inviteCode, setInviteCode] = useState<string | null>(null);
@@ -200,6 +204,12 @@ export function SeniorView({
           </TouchableOpacity>
         </View>
 
+        {feedback && (
+          <View style={[styles.feedbackToast, feedback.type === 'success' ? { backgroundColor: colors.success } : { backgroundColor: colors.error }]}>
+            <Text style={styles.feedbackText}>{feedback.message}</Text>
+          </View>
+        )}
+
         {loading && (
           <View style={styles.loadingOverlay}>
             <LoadingSpinner size="large" fullScreen />
@@ -210,6 +220,8 @@ export function SeniorView({
           style={styles.scrollView}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scrollViewContent}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
         >
           {navSection === 'home' && (
             <View style={styles.emergencyContainer}>
@@ -229,18 +241,6 @@ export function SeniorView({
                 <Text style={[styles.scoreLabel, { color: colors.textSecondary }]}>out of 100</Text>
               </View>
 
-              <View style={styles.checkinSection}>
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>Quick Check-In</Text>
-                <TouchableOpacity
-                  style={[styles.checkinButton, { backgroundColor: colors.primary }]}
-                  onPress={onCheckIn}
-                  activeOpacity={0.7}
-                >
-                  <Text style={styles.checkinIcon}>✅</Text>
-                  <Text style={styles.checkinText}>I'm Okay!</Text>
-                </TouchableOpacity>
-              </View>
-
               <View style={[styles.card, { backgroundColor: colors.card }]}>
                 <Text style={[styles.cardTitle, { color: colors.text }]}>Recent Activity</Text>
                 {!activities || activities.length === 0 ? (
@@ -254,27 +254,6 @@ export function SeniorView({
                   ))
                 )}
               </View>
-
-              <View style={[styles.card, { backgroundColor: colors.card }]}>
-                <Text style={[styles.cardTitle, { color: colors.text }]}>Family Connections</Text>
-                <TouchableOpacity
-                  style={[styles.actionButton, { backgroundColor: colors.background }]}
-                  onPress={() => setNavSection('settings')}
-                >
-                  <Text style={styles.actionIcon}>👤</Text>
-                  <Text style={[styles.actionText, { color: colors.text }]}>Account Settings</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.actionButton, { backgroundColor: colors.background }]}
-                  onPress={handleShowInviteCode}
-                >
-                  <Text style={styles.actionIcon}>👨‍👩‍👧</Text>
-                  <Text style={[styles.actionText, { color: colors.text }]}>Invite Family Members</Text>
-                </TouchableOpacity>
-                <Text style={[styles.hint, { color: colors.textSecondary }]}>
-                  {loadingCode ? 'Loading code...' : `Your code: ${inviteCode || 'Not available'}`}
-                </Text>
-              </View>
             </>
           )}
 
@@ -282,6 +261,39 @@ export function SeniorView({
             <Text style={[styles.privacyText, { color: colors.primary }]}>🔒 You control what's shared. Family can see your wellness score and check-ins.</Text>
           </View>
         </ScrollView>
+
+        {navSection === 'home' && (
+          <View style={[styles.actionFooter, { backgroundColor: colors.card, borderTopColor: colors.border, paddingBottom: Math.max(insets.bottom, 12) }]}>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>Quick Check-In</Text>
+            <TouchableOpacity
+              style={[styles.checkinButton, { backgroundColor: colors.primary }]}
+              onPress={onCheckIn}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.checkinIcon}>✅</Text>
+              <Text style={styles.checkinText}>I'm Okay!</Text>
+            </TouchableOpacity>
+
+            <Text style={[styles.sectionTitle, { color: colors.text, marginTop: 16 }]}>Family Connections</Text>
+            <TouchableOpacity
+              style={[styles.actionButton, { backgroundColor: colors.background }]}
+              onPress={() => setNavSection('settings')}
+            >
+              <Text style={styles.actionIcon}>👤</Text>
+              <Text style={[styles.actionText, { color: colors.text }]}>Account Settings</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.actionButton, { backgroundColor: colors.background }]}
+              onPress={handleShowInviteCode}
+            >
+              <Text style={styles.actionIcon}>👨‍👩‍👧</Text>
+              <Text style={[styles.actionText, { color: colors.text }]}>Invite Family Members</Text>
+            </TouchableOpacity>
+            <Text style={[styles.hint, { color: colors.textSecondary }]}>
+              {loadingCode ? 'Loading code...' : `Your code: ${inviteCode || 'Not available'}`}
+            </Text>
+          </View>
+        )}
 
         <BottomNav
           items={[
@@ -342,6 +354,18 @@ const styles = StyleSheet.create({
   scrollViewContent: {
     paddingBottom: 20,
   },
+  feedbackToast: {
+    marginHorizontal: 16,
+    marginTop: 8,
+    padding: 12,
+    borderRadius: 8,
+  },
+  feedbackText: {
+    color: 'white',
+    fontSize: 14,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
   emergencyContainer: {
     marginTop: 8,
     marginBottom: 16,
@@ -384,6 +408,11 @@ const styles = StyleSheet.create({
   checkinSection: {
     marginHorizontal: 16,
     marginBottom: 16,
+  },
+  actionFooter: {
+    borderTopWidth: 1,
+    paddingHorizontal: 16,
+    paddingTop: 12,
   },
   sectionTitle: {
     fontSize: 18,

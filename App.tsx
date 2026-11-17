@@ -2,11 +2,17 @@ import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
+  TextInput,
   StyleSheet,
   SafeAreaView,
   StatusBar,
   ActivityIndicator,
   Alert,
+  Modal,
+  KeyboardAvoidingView,
+  ScrollView,
+  Platform,
+  TouchableOpacity,
 } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -51,6 +57,7 @@ function AppContent() {
   const [alerts, setAlerts] = useState<string[]>([]);
   const [isOffline, setIsOffline] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [displayName, setDisplayName] = useState<string | undefined>(undefined);
 
   // Load saved theme on mount
@@ -297,6 +304,11 @@ function AppContent() {
     }
   };
 
+  const showFeedback = (type: 'success' | 'error', message: string) => {
+    setFeedback({ type, message });
+    setTimeout(() => setFeedback(null), 4000);
+  };
+
   const handleCheckIn = async () => {
     if (!user || isOffline) return;
 
@@ -315,15 +327,19 @@ function AppContent() {
       });
 
       if (!response.ok) {
+        const errorText = await response.text().catch(() => 'Check-in failed');
+        showFeedback('error', errorText || 'Could not complete your check-in. Please try again.');
         Alert.alert('Check-in failed', 'Could not complete your check-in. Please try again.');
         return;
       }
 
+      showFeedback('success', 'Check-in recorded successfully!');
       if (user.role === 'senior') {
         await fetchSeniorData(user.id);
       }
     } catch (err: any) {
       logger.error('Failed to send check-in:', err);
+      showFeedback('error', 'Could not complete your check-in. Please try again.');
       Alert.alert('Check-in failed', 'Could not complete your check-in. Please try again.');
     }
   };
@@ -332,7 +348,7 @@ function AppContent() {
     if (!user || isOffline) return;
 
     try {
-      await fetchWithRetry(`${API_URL}/api/v1/checkin`, {
+      const response = await fetchWithRetry(`${API_URL}/api/v1/checkin`, {
         method: 'POST',
         credentials: 'include',
         headers: {
@@ -344,8 +360,17 @@ function AppContent() {
           message,
         }),
       });
+
+      if (!response.ok) {
+        const errorText = await response.text().catch(() => 'Request failed');
+        showFeedback('error', errorText || 'Could not send check-in request.');
+        return;
+      }
+
+      showFeedback('success', 'Request sent! Your family member will be notified.');
     } catch (err: any) {
       logger.error('Failed to send request:', err);
+      showFeedback('error', 'Could not send check-in request. Please try again.');
     }
   };
 
@@ -426,6 +451,7 @@ function AppContent() {
           onCheckIn={handleCheckIn}
           onUpgrade={handleOpenUpgrade}
           onUpdateDisplayName={handleUpdateDisplayName}
+          feedback={feedback}
           colors={colors}
           currentTheme={currentTheme}
           onChangeTheme={handleChangeTheme}
@@ -446,6 +472,7 @@ function AppContent() {
           onBack={handleBack}
           onRequestCheckIn={handleRequestCheckIn}
           onUpgrade={handleOpenUpgrade}
+          feedback={feedback}
           colors={colors}
           currentTheme={currentTheme}
           onChangeTheme={handleChangeTheme}

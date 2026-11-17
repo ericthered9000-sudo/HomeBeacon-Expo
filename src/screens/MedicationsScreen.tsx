@@ -18,7 +18,7 @@ import { ThemeColors } from '../config/theme';
 import { API_URL } from '../config/api';
 import { secureFetch, secureFetchJSON } from '../utils/auth';
 import { logger } from '../utils/logger';
-import { parseUsTime } from '../utils/datetime';
+import { parseUsTime, formatTime12 } from '../utils/datetime';
 
 interface Medication {
   id: string;
@@ -61,7 +61,7 @@ export function MedicationsScreen({
   const [formDosage, setFormDosage] = useState('');
   const [formUnit, setFormUnit] = useState('');
   const [formSchedule, setFormSchedule] = useState('daily');
-  const [formTimes, setFormTimes] = useState('08:00');
+  const [formTimes, setFormTimes] = useState('8:00 AM');
   const [formInstructions, setFormInstructions] = useState('');
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
@@ -127,12 +127,22 @@ export function MedicationsScreen({
     }
   };
 
-  const parseTimes = (input: string): string[] => {
-    return input
-      .split(',')
-      .map(t => t.trim())
-      .map(t => parseUsTime(t))
-      .filter((t): t is string => t !== null);
+  const parseTimes = (input: string): { times: string[]; error?: string } => {
+    const raw = input.split(',').map(t => t.trim()).filter(Boolean);
+    const times: string[] = [];
+    const invalid: string[] = [];
+    for (const t of raw) {
+      const parsed = parseUsTime(t);
+      if (parsed) times.push(parsed);
+      else invalid.push(t);
+    }
+    if (invalid.length > 0) {
+      return { times: [], error: `Invalid time(s): ${invalid.join(', ')}. Use 12-hour (e.g. 8:00 AM) or 24-hour HH:MM.` };
+    }
+    if (times.length === 0) {
+      return { times: [], error: 'Enter at least one valid time, e.g., 8:00 AM.' };
+    }
+    return { times };
   };
 
   const openAdd = () => {
@@ -152,7 +162,7 @@ export function MedicationsScreen({
     setFormDosage(med.dosage || '');
     setFormUnit(med.unit || '');
     setFormSchedule(med.schedule || 'daily');
-    setFormTimes(med.times?.join(', ') || '');
+    setFormTimes(med.times?.map(formatTime12).join(', ') || '');
     setFormInstructions(med.instructions || '');
     setModalVisible(true);
   };
@@ -169,9 +179,9 @@ export function MedicationsScreen({
       Alert.alert('Error', 'Medication name is required');
       return;
     }
-    const times = parseTimes(formTimes);
-    if (times.length === 0) {
-      setTimeError('Enter at least one valid time, e.g., 8:00 AM.');
+    const { times, error: timeParseError } = parseTimes(formTimes);
+    if (timeParseError || times.length === 0) {
+      setTimeError(timeParseError || 'Enter at least one valid time, e.g., 8:00 AM.');
       return;
     }
 
@@ -493,6 +503,10 @@ export function MedicationsScreen({
               {editingMed ? 'Edit Medication' : 'Add Medication'}
             </Text>
 
+            <KeyboardAvoidingView
+              behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+              style={{ flex: 1 }}
+            >
             <ScrollView
               showsVerticalScrollIndicator={false}
               contentContainerStyle={styles.modalScrollContent}
@@ -585,6 +599,7 @@ export function MedicationsScreen({
                 editable={!saving}
               />
             </ScrollView>
+            </KeyboardAvoidingView>
 
             <View style={styles.modalButtons}>
               <TouchableOpacity

@@ -12,11 +12,14 @@ import {
   Alert,
   BackHandler,
   RefreshControl,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { ThemeColors } from '../config/theme';
 import { API_URL } from '../config/api';
 import { secureFetch, secureFetchJSON } from '../utils/auth';
 import { logger } from '../utils/logger';
+import { parseUsDate, parseUsTime, formatDateUs, formatTime12 } from '../utils/datetime';
 
 interface Visit {
   id: string;
@@ -61,6 +64,8 @@ export function DoctorVisitsScreen({
   const [reminderDays, setReminderDays] = useState('1');
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [dateError, setDateError] = useState<string | null>(null);
+  const [timeError, setTimeError] = useState<string | null>(null);
 
   useEffect(() => {
     if (userId) {
@@ -128,15 +133,15 @@ export function DoctorVisitsScreen({
   };
 
   const parseDateTime = () => {
-    const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
-    const timeRegex = /^\d{2}:\d{2}$/;
-    if (!dateRegex.test(date.trim())) {
-      throw new Error('Enter a valid date (YYYY-MM-DD)');
+    const isoDate = parseUsDate(date.trim());
+    const isoTime = parseUsTime(time.trim());
+    if (!isoDate) {
+      throw new Error('Enter a valid date (M/D/YYYY)');
     }
-    if (!timeRegex.test(time.trim())) {
-      throw new Error('Enter a valid time (HH:MM)');
+    if (!isoTime) {
+      throw new Error('Enter a valid time (H:MM AM/PM)');
     }
-    return new Date(`${date.trim()}T${time.trim()}`).toISOString();
+    return new Date(`${isoDate}T${isoTime}`).toISOString();
   };
 
   const openAdd = () => {
@@ -155,10 +160,13 @@ export function DoctorVisitsScreen({
     setEditingVisit(visit);
     setDoctorName(visit.doctor_name || '');
     setSpecialty(visit.specialty || '');
-    const dt = visit.date_time ? new Date(visit.date_time) : new Date();
-    const pad = (n: number) => n.toString().padStart(2, '0');
-    setDate(`${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`);
-    setTime(`${pad(dt.getHours())}:${pad(dt.getMinutes())}`);
+    if (visit.date_time) {
+      setDate(formatDateUs(visit.date_time));
+      setTime(formatTime12(visit.date_time));
+    } else {
+      setDate('');
+      setTime('');
+    }
     setLocation(visit.location || '');
     setNotes(visit.notes || '');
     setReminderDays(String(visit.reminder_days_before ?? 1));
@@ -174,10 +182,21 @@ export function DoctorVisitsScreen({
     }
 
     let dateTime: string;
+    const isoDate = parseUsDate(date.trim());
+    const isoTime = parseUsTime(time.trim());
+    if (!isoDate) {
+      setDateError('Enter a valid date like 11/16/2026 or 11/16/26.');
+    }
+    if (!isoTime) {
+      setTimeError('Enter a valid time like 3:45 PM or 15:45.');
+    }
+    if (!isoDate || !isoTime) {
+      return;
+    }
     try {
-      dateTime = parseDateTime();
+      dateTime = new Date(`${isoDate}T${isoTime}`).toISOString();
     } catch (err: any) {
-      Alert.alert('Error', err.message);
+      Alert.alert('Error', 'Invalid date/time combination');
       return;
     }
 
@@ -522,12 +541,20 @@ export function DoctorVisitsScreen({
         onRequestClose={() => setModalVisible(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, { backgroundColor: colors.card }]}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            style={[styles.modalContent, { backgroundColor: colors.card }]}
+          >
             <Text style={[styles.modalTitle, { color: colors.text }]}>
               {editingVisit ? 'Edit Appointment' : 'Schedule Appointment'}
             </Text>
 
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.modalScrollContent}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+            >
               <Text style={[styles.label, { color: colors.text }]}>Doctor Name *</Text>
               <TextInput
                 style={[styles.input, { borderColor: colors.border, backgroundColor: colors.background, color: colors.text }]}
@@ -550,26 +577,42 @@ export function DoctorVisitsScreen({
 
               <View style={styles.rowInputs}>
                 <View style={styles.rowInput}>
-                  <Text style={[styles.label, { color: colors.text }]}>Date (YYYY-MM-DD) *</Text>
+                  <Text style={[styles.label, { color: colors.text }]}>Date (M/D/YYYY) *</Text>
                   <TextInput
-                    style={[styles.input, { borderColor: colors.border, backgroundColor: colors.background, color: colors.text }]}
+                    style={[styles.input, { borderColor: dateError ? colors.error : colors.border, backgroundColor: colors.background, color: colors.text }]}
                     value={date}
-                    onChangeText={setDate}
-                    placeholder="2026-03-25"
+                    onChangeText={(text) => {
+                      setDate(text);
+                      if (dateError) setDateError(null);
+                    }}
+                    placeholder="11/16/2026"
                     placeholderTextColor={colors.textSecondary}
                     editable={!saving}
                   />
+                  {dateError ? (
+                    <Text style={[styles.hintText, { color: colors.error }]}>{dateError}</Text>
+                  ) : (
+                    <Text style={[styles.hintText, { color: colors.textSecondary }]}>M/D/YYYY or MM/DD/YY</Text>
+                  )}
                 </View>
                 <View style={styles.rowInput}>
-                  <Text style={[styles.label, { color: colors.text }]}>Time (HH:MM) *</Text>
+                  <Text style={[styles.label, { color: colors.text }]}>Time (H:MM AM/PM) *</Text>
                   <TextInput
-                    style={[styles.input, { borderColor: colors.border, backgroundColor: colors.background, color: colors.text }]}
+                    style={[styles.input, { borderColor: timeError ? colors.error : colors.border, backgroundColor: colors.background, color: colors.text }]}
                     value={time}
-                    onChangeText={setTime}
-                    placeholder="10:00"
+                    onChangeText={(text) => {
+                      setTime(text);
+                      if (timeError) setTimeError(null);
+                    }}
+                    placeholder="3:45 PM"
                     placeholderTextColor={colors.textSecondary}
                     editable={!saving}
                   />
+                  {timeError ? (
+                    <Text style={[styles.hintText, { color: colors.error }]}>{timeError}</Text>
+                  ) : (
+                    <Text style={[styles.hintText, { color: colors.textSecondary }]}>12-hour AM/PM or 24-hour</Text>
+                  )}
                 </View>
               </View>
 
@@ -628,7 +671,7 @@ export function DoctorVisitsScreen({
                 )}
               </TouchableOpacity>
             </View>
-          </View>
+          </KeyboardAvoidingView>
         </View>
       </Modal>
     </SafeAreaView>
@@ -915,6 +958,13 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     padding: 12,
     fontSize: 16,
+  },
+  hintText: {
+    fontSize: 12,
+    marginTop: 4,
+  },
+  modalScrollContent: {
+    paddingBottom: 24,
   },
   textArea: {
     minHeight: 80,

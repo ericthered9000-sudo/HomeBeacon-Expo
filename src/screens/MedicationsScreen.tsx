@@ -11,11 +11,14 @@ import {
   TextInput,
   Alert,
   BackHandler,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { ThemeColors } from '../config/theme';
 import { API_URL } from '../config/api';
 import { secureFetch, secureFetchJSON } from '../utils/auth';
 import { logger } from '../utils/logger';
+import { parseUsTime } from '../utils/datetime';
 
 interface Medication {
   id: string;
@@ -62,6 +65,7 @@ export function MedicationsScreen({
   const [formInstructions, setFormInstructions] = useState('');
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [timeError, setTimeError] = useState<string | null>(null);
 
   useEffect(() => {
     if (user?.id) {
@@ -127,7 +131,8 @@ export function MedicationsScreen({
     return input
       .split(',')
       .map(t => t.trim())
-      .filter(t => /^\d{1,2}:\d{2}$/.test(t));
+      .map(t => parseUsTime(t))
+      .filter((t): t is string => t !== null);
   };
 
   const openAdd = () => {
@@ -166,7 +171,7 @@ export function MedicationsScreen({
     }
     const times = parseTimes(formTimes);
     if (times.length === 0) {
-      Alert.alert('Error', 'Enter at least one valid time (HH:MM)');
+      setTimeError('Enter at least one valid time, e.g., 8:00 AM.');
       return;
     }
 
@@ -480,12 +485,20 @@ export function MedicationsScreen({
         onRequestClose={closeModal}
       >
         <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, { backgroundColor: colors.card }]}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            style={[styles.modalContent, { backgroundColor: colors.card }]}
+          >
             <Text style={[styles.modalTitle, { color: colors.text }]}>
               {editingMed ? 'Edit Medication' : 'Add Medication'}
             </Text>
 
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.modalScrollContent}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+            >
               <Text style={[styles.label, { color: colors.text }]}>Name *</Text>
               <TextInput
                 style={[styles.input, { borderColor: colors.border, backgroundColor: colors.background, color: colors.text }]}
@@ -541,15 +554,23 @@ export function MedicationsScreen({
                 ))}
               </View>
 
-              <Text style={[styles.label, { color: colors.text }]}>Times (comma separated HH:MM)</Text>
+              <Text style={[styles.label, { color: colors.text }]}>Times (e.g., 8:00 AM, 2:30 pm) *</Text>
               <TextInput
-                style={[styles.input, { borderColor: colors.border, backgroundColor: colors.background, color: colors.text }]}
+                style={[styles.input, { borderColor: timeError ? colors.error : colors.border, backgroundColor: colors.background, color: colors.text }]}
                 value={formTimes}
-                onChangeText={setFormTimes}
-                placeholder="08:00, 14:00"
+                onChangeText={(text) => {
+                  setFormTimes(text);
+                  if (timeError) setTimeError(null);
+                }}
+                placeholder="8:00 AM, 2:30 pm"
                 placeholderTextColor={colors.textSecondary}
                 editable={!saving}
               />
+              {timeError ? (
+                <Text style={[styles.hintText, { color: colors.error }]}>{timeError}</Text>
+              ) : (
+                <Text style={[styles.hintText, { color: colors.textSecondary }]}>Accepts 12-hour (AM/PM) or 24-hour HH:MM, comma separated.</Text>
+              )}
 
               <Text style={[styles.label, { color: colors.text }]}>Instructions</Text>
               <TextInput
@@ -599,7 +620,7 @@ export function MedicationsScreen({
                 <Text style={[styles.deleteButtonText, { color: colors.error }]}>Delete Medication</Text>
               </TouchableOpacity>
             )}
-          </View>
+          </KeyboardAvoidingView>
         </View>
       </Modal>
     </SafeAreaView>
@@ -813,6 +834,9 @@ const styles = StyleSheet.create({
     maxWidth: 420,
     maxHeight: '90%',
   },
+  modalScrollContent: {
+    paddingBottom: 24,
+  },
   modalTitle: {
     fontSize: 20,
     fontWeight: 'bold',
@@ -829,6 +853,10 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     padding: 12,
     fontSize: 16,
+  },
+  hintText: {
+    fontSize: 12,
+    marginTop: 4,
   },
   textArea: {
     minHeight: 80,

@@ -5,6 +5,7 @@ import {
   TouchableOpacity,
   StyleSheet,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemeColors } from '../config/theme';
 
 interface NavItem {
@@ -40,8 +41,9 @@ const defaultColors: ThemeColors = {
 };
 
 export function BottomNav({ items, activeId, colors = defaultColors }: BottomNavProps) {
+  const insets = useSafeAreaInsets();
   return (
-    <View style={[styles.container, { borderTopColor: colors.border }]}>
+    <View style={[styles.container, { borderTopColor: colors.border, paddingBottom: Math.max(insets.bottom, 8) }]}>
       {items.map((item) => (
         <TouchableOpacity
           key={item.id}

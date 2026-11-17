@@ -8,6 +8,12 @@ import {
   SafeAreaView,
   Modal,
   TextInput,
+  ActivityIndicator,
+  RefreshControl,
+  Alert,
+  BackHandler,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { BottomNav } from '../components/BottomNav';
 import { LoadingSpinner } from '../components/LoadingSpinner';
@@ -39,6 +45,7 @@ interface FamilyViewProps {
   onBack: () => void;
   onRequestCheckIn: (message: string) => void;
   onUpgrade?: () => void;
+  feedback?: { type: 'success' | 'error'; message: string } | null;
   colors: ThemeColors;
   currentTheme: ThemeName;
   onChangeTheme: (theme: ThemeName) => void;
@@ -64,6 +71,7 @@ export function FamilyView({
   onBack,
   onRequestCheckIn,
   onUpgrade,
+  feedback,
   colors,
   currentTheme,
   onChangeTheme,
@@ -260,6 +268,12 @@ export function FamilyView({
             <Text style={styles.settingsIcon}>⚙️</Text>
           </TouchableOpacity>
         </View>
+
+        {feedback && (
+          <View style={[styles.feedbackToast, feedback.type === 'success' ? { backgroundColor: colors.success } : { backgroundColor: colors.error }]}>
+            <Text style={styles.feedbackText}>{feedback.message}</Text>
+          </View>
+        )}
 
         {loading && (
           <View style={styles.loadingOverlay}>
@@ -465,42 +479,52 @@ export function FamilyView({
           animationType="slide"
           onRequestClose={() => setShowCheckInModal(false)}
         >
-          <View style={styles.modalOverlay}>
-            <View style={[styles.modalContent, { backgroundColor: colors.card }]}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>Request Check-In</Text>
-              <Text style={[styles.modalSubtitle, { color: colors.textSecondary }]}>Ask how they're doing...</Text>
-              <TextInput
-                style={[styles.modalInput, { borderColor: colors.border, backgroundColor: colors.background, color: colors.text }]}
-                placeholder="Type your message..."
-                placeholderTextColor={colors.textSecondary}
-                multiline
-                numberOfLines={4}
-                value={checkInMessage}
-                onChangeText={setCheckInMessage}
-                textAlignVertical="top"
-              />
-              <View style={styles.modalButtons}>
-                <TouchableOpacity
-                  style={[styles.modalButton, { backgroundColor: colors.border }]}
-                  onPress={() => setShowCheckInModal(false)}
-                >
-                  <Text style={[styles.modalButtonText, { color: colors.text }]}>Cancel</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.modalButton, { backgroundColor: colors.primary }]}
-                  onPress={() => {
-                    if (checkInMessage.trim()) {
-                      onRequestCheckIn(checkInMessage);
-                      setShowCheckInModal(false);
-                      setCheckInMessage('');
-                    }
-                  }}
-                >
-                  <Text style={[styles.modalButtonText, { color: 'white' }]}>Send</Text>
-                </TouchableOpacity>
+          <KeyboardAvoidingView
+            style={styles.modalOverlay}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            keyboardVerticalOffset={Platform.OS === 'ios' ? 40 : 0}
+          >
+            <ScrollView
+              contentContainerStyle={styles.modalScrollCenter}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+            >
+              <View style={[styles.modalContent, { backgroundColor: colors.card }]}>
+                <Text style={[styles.modalTitle, { color: colors.text }]}>Request Check-In</Text>
+                <Text style={[styles.modalSubtitle, { color: colors.textSecondary }]}>Ask how they're doing...</Text>
+                <TextInput
+                  style={[styles.modalInput, { borderColor: colors.border, backgroundColor: colors.background, color: colors.text }]}
+                  placeholder="Type your message..."
+                  placeholderTextColor={colors.textSecondary}
+                  multiline
+                  numberOfLines={4}
+                  value={checkInMessage}
+                  onChangeText={setCheckInMessage}
+                  textAlignVertical="top"
+                />
+                <View style={styles.modalButtons}>
+                  <TouchableOpacity
+                    style={[styles.modalButton, { backgroundColor: colors.border }]}
+                    onPress={() => setShowCheckInModal(false)}
+                  >
+                    <Text style={[styles.modalButtonText, { color: colors.text }]}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.modalButton, { backgroundColor: colors.primary }]}
+                    onPress={() => {
+                      if (checkInMessage.trim()) {
+                        onRequestCheckIn(checkInMessage);
+                        setShowCheckInModal(false);
+                        setCheckInMessage('');
+                      }
+                    }}
+                  >
+                    <Text style={[styles.modalButtonText, { color: 'white' }]}>Send</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
-            </View>
-          </View>
+            </ScrollView>
+          </KeyboardAvoidingView>
         </Modal>
 
         {/* Connect to Senior Modal */}
@@ -510,43 +534,53 @@ export function FamilyView({
           animationType="slide"
           onRequestClose={() => setShowConnectModal(false)}
         >
-          <View style={styles.modalOverlay}>
-            <View style={[styles.modalContent, { backgroundColor: colors.card }]}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>Connect to Senior</Text>
-              <Text style={[styles.modalSubtitle, { color: colors.textSecondary }]}>Enter their invite code...</Text>
-              {connectionError && (
-                <Text style={[styles.errorText, { color: colors.error }]}>{connectionError}</Text>
-              )}
-              <TextInput
-                style={[styles.modalInput, { borderColor: colors.border, backgroundColor: colors.background, color: colors.text }]}
-                placeholder="Invite code (e.g., ABC123)"
-                placeholderTextColor={colors.textSecondary}
-                value={inviteCode}
-                onChangeText={(text) => {
-                  setInviteCode(text);
-                  if (connectionError) setConnectionError(null);
-                }}
-                autoCapitalize="characters"
-                autoCorrect={false}
-                textAlignVertical="top"
-              />
-              <View style={styles.modalButtons}>
-                <TouchableOpacity
-                  style={[styles.modalButton, { backgroundColor: colors.border }]}
-                  onPress={() => setShowConnectModal(false)}
-                >
-                  <Text style={[styles.modalButtonText, { color: colors.text }]}>Cancel</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.modalButton, { backgroundColor: colors.primary }]}
-                  onPress={handleRedeem}
-                  disabled={loading}
-                >
-                  <Text style={[styles.modalButtonText, { color: 'white' }]}>{loading ? 'Connecting...' : 'Connect'}</Text>
-                </TouchableOpacity>
+          <KeyboardAvoidingView
+            style={styles.modalOverlay}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            keyboardVerticalOffset={Platform.OS === 'ios' ? 40 : 0}
+          >
+            <ScrollView
+              contentContainerStyle={styles.modalScrollCenter}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+            >
+              <View style={[styles.modalContent, { backgroundColor: colors.card }]}>
+                <Text style={[styles.modalTitle, { color: colors.text }]}>Connect to Senior</Text>
+                <Text style={[styles.modalSubtitle, { color: colors.textSecondary }]}>Enter their invite code...</Text>
+                {connectionError && (
+                  <Text style={[styles.errorText, { color: colors.error }]}>{connectionError}</Text>
+                )}
+                <TextInput
+                  style={[styles.modalInput, { borderColor: colors.border, backgroundColor: colors.background, color: colors.text }]}
+                  placeholder="Invite code (e.g., ABC123)"
+                  placeholderTextColor={colors.textSecondary}
+                  value={inviteCode}
+                  onChangeText={(text) => {
+                    setInviteCode(text);
+                    if (connectionError) setConnectionError(null);
+                  }}
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  textAlignVertical="top"
+                />
+                <View style={styles.modalButtons}>
+                  <TouchableOpacity
+                    style={[styles.modalButton, { backgroundColor: colors.border }]}
+                    onPress={() => setShowConnectModal(false)}
+                  >
+                    <Text style={[styles.modalButtonText, { color: colors.text }]}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.modalButton, { backgroundColor: colors.primary }]}
+                    onPress={handleRedeem}
+                    disabled={loading}
+                  >
+                    <Text style={[styles.modalButtonText, { color: 'white' }]}>{loading ? 'Connecting...' : 'Connect'}</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
-            </View>
-          </View>
+            </ScrollView>
+          </KeyboardAvoidingView>
         </Modal>
 
         <OfflineBanner />
@@ -590,6 +624,17 @@ const styles = StyleSheet.create({
     zIndex: 1000,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  feedbackToast: {
+    marginHorizontal: 16,
+    marginTop: 8,
+    padding: 12,
+    borderRadius: 8,
+  },
+  feedbackText: {
+    color: 'white',
+    fontSize: 14,
+    textAlign: 'center',
   },
   scrollView: {
     flex: 1,
@@ -801,6 +846,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
+  },
+  modalScrollCenter: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    width: '100%',
   },
   modalContent: {
     borderRadius: 16,

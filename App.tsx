@@ -33,6 +33,7 @@ import { fetchWithRetry, safeJsonParse } from './src/utils/api';
 import { secureFetch, checkSession, logout as authLogout } from './src/utils/auth';
 import { loadDisplayName, saveDisplayName, clearDisplayNameKeys } from './src/utils/displayName';
 import { unifiedTracking } from './src/services/UnifiedTrackingService';
+import { syncAllReminders, cancelAllScheduledReminders } from './src/services/NotificationService';
 import { initBilling, checkEntitlement, type Tier } from './src/lib/subscriptions';
 
 type AppState = 'loading' | 'auth' | 'pricing' | 'senior' | 'family';
@@ -144,6 +145,11 @@ function AppContent() {
 
       if (userData.role === 'senior') {
         await fetchSeniorData(userData.id);
+        // vc29: app-start reminder re-sync — cancels + recreates all scheduled
+        // local notifications (self-heals reboots, DST shifts, timezone changes).
+        void syncAllReminders(userData.id).catch((e) =>
+          logger.warn('App-start reminder sync failed', e),
+        );
       } else {
         await fetchFamilyData(userData.id);
       }
@@ -268,6 +274,10 @@ function AppContent() {
     await AsyncStorage.removeItem('user');
     await clearDisplayNameKeys();
     setUser(null);
+    // vc29: hygiene — drop previous user's reminders on logout
+    void cancelAllScheduledReminders().catch((e) =>
+      logger.warn('Cancel reminders on logout failed', e),
+    );
     setAppState('auth');
     setWellnessScore(undefined);
     setActivities([]);

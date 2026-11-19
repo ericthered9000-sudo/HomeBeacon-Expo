@@ -19,6 +19,7 @@ import { unifiedTracking, TrackingStatus } from '../services/UnifiedTrackingServ
 import { API_URL } from '../config/api';
 import { deleteAccount, secureFetchJSON } from '../utils/auth';
 import { saveDisplayName } from '../utils/displayName';
+import { getReminderPermissionStatus, requestReminderPermissions } from '../services/NotificationService';
 import appConfig from '../../app.json';
 
 interface SettingsScreenProps {
@@ -55,6 +56,7 @@ export function SettingsScreen({
   const [profileName, setProfileName] = useState(user?.displayName || '');
   const [savingName, setSavingName] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
+  const [reminderStatus, setReminderStatus] = useState<'checking' | 'granted' | 'denied'>('checking');
 
   const appVersion = appConfig?.expo?.version ?? '1.0.4';
 
@@ -64,6 +66,24 @@ export function SettingsScreen({
       setTrackingStatus(status);
     };
     loadStatus();
+  }, []);
+
+  // vc29: surface + request the POST_NOTIFICATIONS runtime permission (Android 13+)
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const granted = await getReminderPermissionStatus();
+      if (!alive) return;
+      if (granted) {
+        setReminderStatus('granted');
+        return;
+      }
+      const requested = await requestReminderPermissions();
+      if (alive) setReminderStatus(requested ? 'granted' : 'denied');
+    })();
+    return () => {
+      alive = false;
+    };
   }, []);
 
   const saveProfileName = async () => {
@@ -367,6 +387,20 @@ export function SettingsScreen({
         >
           <Text style={[styles.logoutText, { color: colors.error }]}>Log Out</Text>
         </TouchableOpacity>
+      </View>
+
+      <View style={styles.section}>
+        <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>Reminders</Text>
+        <View style={[styles.card, { backgroundColor: colors.card }]}>
+          <Text style={[styles.cardTitle, { color: colors.text }]}>Notification Reminders</Text>
+          <Text style={{ color: colors.textSecondary, marginTop: 4, fontSize: 14 }}>
+            {reminderStatus === 'checking'
+              ? 'Checking reminder permissions...'
+              : reminderStatus === 'granted'
+                ? 'Appointment and medication reminders are On.'
+                : 'Reminder permission not granted. Enable notifications in system settings.'}
+          </Text>
+        </View>
       </View>
 
       <View style={styles.footer}>

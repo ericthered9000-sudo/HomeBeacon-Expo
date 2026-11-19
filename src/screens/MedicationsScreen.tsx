@@ -19,6 +19,7 @@ import { API_URL } from '../config/api';
 import { secureFetch, secureFetchJSON } from '../utils/auth';
 import { logger } from '../utils/logger';
 import { parseUsTime, formatTime12 } from '../utils/datetime';
+import { syncAllReminders } from '../services/NotificationService';
 
 interface Medication {
   id: string;
@@ -218,6 +219,12 @@ export function MedicationsScreen({
       }
 
       await fetchMedications(user.id);
+      // vc29: cancel + reschedule this med's reminders after save/edit
+      if (user) {
+        void syncAllReminders(user.id).catch((e) =>
+          logger.warn('Medication reminder sync failed', e),
+        );
+      }
       closeModal();
     } catch (err: any) {
       logger.error('Failed to save medication', err);
@@ -245,6 +252,12 @@ export function MedicationsScreen({
               });
               if (res.ok) {
                 await fetchMedications(user.id);
+                // vc29: cancel cancelled med's reminders (full re-sync)
+                if (user) {
+                  void syncAllReminders(user.id).catch((e) =>
+                    logger.warn('Medication reminder sync failed', e),
+                  );
+                }
               } else {
                 Alert.alert('Error', 'Failed to delete medication');
               }

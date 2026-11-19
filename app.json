@@ -2,7 +2,7 @@
   "expo": {
     "name": "HomeBeacon",
     "slug": "homebeacon",
-    "version": "1.0.7",
+    "version": "1.0.9",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "splash": {
@@ -33,7 +33,7 @@
         "backgroundColor": "#4F46E5"
       },
       "package": "com.homebeacon.app",
-      "versionCode": 27,
+      "versionCode": 29,
       "softwareKeyboardLayoutMode": "resize",
       "permissions": [
         "INTERNET",
@@ -67,6 +67,10 @@
       ]
     ],
     "privacyPolicyUrl": "https://site-delta-kohl-80.vercel.app/privacy-policy.html",
-    "termsOfServiceUrl": "https://site-delta-kohl-80.vercel.app/terms-of-service.html"
+    "termsOfServiceUrl": "https://site-delta-kohl-80.vercel.app/terms-of-service.html",
+    "permissions": [
+      "android.permission.POST_NOTIFICATIONS",
+      "android.permission.USE_EXACT_ALARM"
+    ]
   }
 }

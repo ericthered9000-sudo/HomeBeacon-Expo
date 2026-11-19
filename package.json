@@ -18,6 +18,7 @@
     "expo-build-properties": "^55.0.11",
     "expo-dev-client": "~55.0.18",
     "expo-location": "~55.1.4",
+    "expo-notifications": "~55.0.27",
     "expo-sensors": "~55.0.9",
     "expo-status-bar": "~55.0.4",
     "expo-task-manager": "~55.0.10",

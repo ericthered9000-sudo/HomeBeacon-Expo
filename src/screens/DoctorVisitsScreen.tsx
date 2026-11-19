@@ -20,6 +20,7 @@ import { API_URL } from '../config/api';
 import { secureFetch, secureFetchJSON } from '../utils/auth';
 import { logger } from '../utils/logger';
 import { parseUsDate, parseUsTime, formatDateUs, formatTime12 } from '../utils/datetime';
+import { syncAllReminders } from '../services/NotificationService';
 
 interface Visit {
   id: string;
@@ -243,6 +244,10 @@ export function DoctorVisitsScreen({
       }
 
       await fetchVisits(userId);
+      // vc29: re-sync device reminders after save (cancel + recreate)
+      void syncAllReminders(userId).catch((e) =>
+        logger.warn('Visit reminder sync failed', e),
+      );
       setModalVisible(false);
       setEditingVisit(null);
     } catch (err: any) {
@@ -271,6 +276,10 @@ export function DoctorVisitsScreen({
               });
               if (res.ok) {
                 await fetchVisits(userId);
+                // vc29: remove deleted visit's device reminder (full re-sync)
+                void syncAllReminders(userId).catch((e) =>
+                  logger.warn('Visit reminder sync failed', e),
+                );
               } else {
                 Alert.alert('Error', 'Failed to delete appointment');
               }

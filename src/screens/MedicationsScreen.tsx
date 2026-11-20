@@ -128,6 +128,17 @@ export function MedicationsScreen({
     }
   };
 
+  // vc30 fix: dosage is stored as full text (e.g. "10 mg") and unit
+  // separately; only append the unit when the dosage text doesn't already
+  // end with it (previously rendered "10 mg mg").
+  const formatDosage = (dosage?: string, unit?: string): string => {
+    if (!dosage) return '';
+    const d = dosage.trim();
+    const u = unit?.trim();
+    if (!u || d.toLowerCase().endsWith(u.toLowerCase())) return d;
+    return `${d} ${u}`;
+  };
+
   const parseTimes = (input: string): { times: string[]; error?: string } => {
     const raw = input.split(',').map(t => t.trim()).filter(Boolean);
     const times: string[] = [];
@@ -416,7 +427,7 @@ export function MedicationsScreen({
 
                 <View style={styles.medDetails}>
                   <Text style={[styles.medDetail, { color: colors.textSecondary }]}>
-                    {med.dosage}{med.unit ? ` ${med.unit}` : ''} • {med.schedule}
+                    {formatDosage(med.dosage, med.unit)} • {med.schedule}
                   </Text>
                   {med.instructions && (
                     <Text style={[styles.medInstruction, { color: colors.textSecondary }]}>
@@ -478,7 +489,7 @@ export function MedicationsScreen({
 
                 <View style={styles.medDetails}>
                   <Text style={[styles.medDetail, { color: colors.textSecondary }]}>
-                    {med.dosage}{med.unit ? ` ${med.unit}` : ''} • {med.schedule}
+                    {formatDosage(med.dosage, med.unit)} • {med.schedule}
                   </Text>
                   {med.instructions && (
                     <Text style={[styles.medInstruction, { color: colors.textSecondary }]}>

@@ -130,6 +130,22 @@ let _purchaseUpdateSubscription: any = null;
 let _pendingPurchaseResolver: ((tier: Tier) => void) | null = null;
 
 /**
+ * vc30: dev-only red-box suppression for expected billing errors.
+ * In dev client / emulator environments Google Play Billing is unavailable
+ * and fails on every init/entitlement check, and console.error turned each
+ * failure into a recurring error red-box that QA had to dismiss. In dev
+ * builds the expected failures log silently instead (still visible via
+ * logcat/metro); release devices keep console.error behavior unchanged.
+ */
+function logBillingError(message: string, error: unknown): void {
+  if (__DEV__) {
+    console.log(`${message} (dev-only, expected without Google Play services)`, error);
+  } else {
+    console.error(message, error);
+  }
+}
+
+/**
  * Initialize Google Play Billing and subscribe to purchase updates.
  * FAIL-CLOSED: returns false on any error or unsupported platform.
  */
@@ -145,7 +161,7 @@ export async function initBilling(userId?: string): Promise<boolean> {
     console.log('[Billing] Google Play Billing initialized');
     return true;
   } catch (error) {
-    console.error('[Billing] Failed to initialize:', error);
+    logBillingError('[Billing] Failed to initialize:', error);
     return false;
   }
 }
@@ -209,7 +225,7 @@ export async function checkEntitlement(): Promise<EntitlementResult> {
     await cacheTier(tier);
     return result;
   } catch (error) {
-    console.error('[Billing] Failed to check entitlement:', error);
+    logBillingError('[Billing] Failed to check entitlement:', error);
     return { tier: 'free', features: FEATURES.free };
   }
 }

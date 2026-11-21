@@ -3,7 +3,7 @@
     "name": "HomeBeacon",
     "slug": "homebeacon",
     "version": "1.0.10",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/icon-lighthouse.png",
     "userInterfaceStyle": "light",
     "splash": {
       "image": "./assets/splash.png",
@@ -29,8 +29,9 @@
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#FFFFFF"
+        "foregroundImage": "./assets/adaptive-icon-clear.png",
+        "backgroundColor": "#FFFFFF",
+        "backgroundImage": "./assets/icon-lighthouse.png"
       },
       "package": "com.homebeacon.app",
       "versionCode": 30,

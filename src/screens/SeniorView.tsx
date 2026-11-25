@@ -190,18 +190,12 @@ export function SeniorView({
   return (
     <ErrorBoundary>
       <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-        {/* Header */}
+        {/* Header — vc31: gear icon removed (issue 4); Settings stays on the bottom nav */}
         <View style={[styles.header, { backgroundColor: colors.primary }]}>
           <View style={styles.headerLeft}>
             <Text style={styles.headerTitle}>HomeBeacon</Text>
             <Text style={styles.headerSubtitle}>{greeting}</Text>
           </View>
-          <TouchableOpacity
-            style={styles.settingsButton}
-            onPress={() => setNavSection('settings')}
-          >
-            <Text style={styles.settingsIcon}>⚙️</Text>
-          </TouchableOpacity>
         </View>
 
         {feedback && (
@@ -216,6 +210,27 @@ export function SeniorView({
           </View>
         )}
 
+        {/* vc31 (issue 2): emergency button + wellness score are STATIC main
+            home content again — fixed above the scroll area, not inside any
+            scroll container. Only the supplementary cards below scroll. */}
+        {navSection === 'home' && (
+          <View style={styles.emergencyContainer}>
+            <EmergencyButton colors={colors} />
+          </View>
+        )}
+
+        {navSection === 'home' && (
+          <View style={[styles.card, { backgroundColor: colors.card }]}>
+            <Text style={[styles.cardTitle, { color: colors.text }]}>Your Wellness Score</Text>
+            <View style={[styles.scoreDisplay, { borderColor: getScoreColor(wellnessScore) }]}>
+              <Text style={[styles.score, { color: getScoreColor(wellnessScore) }]}>
+                {wellnessScore ?? '-'}
+              </Text>
+            </View>
+            <Text style={[styles.scoreLabel, { color: colors.textSecondary }]}>out of 100</Text>
+          </View>
+        )}
+
         <ScrollView
           style={styles.scrollView}
           showsVerticalScrollIndicator={false}
@@ -224,37 +239,19 @@ export function SeniorView({
           keyboardDismissMode="on-drag"
         >
           {navSection === 'home' && (
-            <View style={styles.emergencyContainer}>
-              <EmergencyButton colors={colors} />
+            <View style={[styles.card, { backgroundColor: colors.card }]}>
+              <Text style={[styles.cardTitle, { color: colors.text }]}>Recent Activity</Text>
+              {!activities || activities.length === 0 ? (
+                <Text style={[styles.empty, { color: colors.textSecondary }]}>No activity recorded yet</Text>
+              ) : (
+                activities.slice(0, 5).map((a, idx) => (
+                  <View key={idx} style={[styles.activityItem, { borderBottomColor: colors.border }]}>
+                    <Text style={[styles.activityType, { color: colors.text }]}>{a.type}</Text>
+                    <Text style={[styles.activityTime, { color: colors.textSecondary }]}>{a.time}</Text>
+                  </View>
+                ))
+              )}
             </View>
-          )}
-
-          {navSection === 'home' && (
-            <>
-              <View style={[styles.card, { backgroundColor: colors.card }]}>
-                <Text style={[styles.cardTitle, { color: colors.text }]}>Your Wellness Score</Text>
-                <View style={[styles.scoreDisplay, { borderColor: getScoreColor(wellnessScore) }]}>
-                  <Text style={[styles.score, { color: getScoreColor(wellnessScore) }]}>
-                    {wellnessScore ?? '-'}
-                  </Text>
-                </View>
-                <Text style={[styles.scoreLabel, { color: colors.textSecondary }]}>out of 100</Text>
-              </View>
-
-              <View style={[styles.card, { backgroundColor: colors.card }]}>
-                <Text style={[styles.cardTitle, { color: colors.text }]}>Recent Activity</Text>
-                {!activities || activities.length === 0 ? (
-                  <Text style={[styles.empty, { color: colors.textSecondary }]}>No activity recorded yet</Text>
-                ) : (
-                  activities.slice(0, 5).map((a, idx) => (
-                    <View key={idx} style={[styles.activityItem, { borderBottomColor: colors.border }]}>
-                      <Text style={[styles.activityType, { color: colors.text }]}>{a.type}</Text>
-                      <Text style={[styles.activityTime, { color: colors.textSecondary }]}>{a.time}</Text>
-                    </View>
-                  ))
-                )}
-              </View>
-            </>
           )}
 
           <View style={[styles.privacySection, { backgroundColor: colors.primaryLight + '20' }]}>
@@ -275,13 +272,7 @@ export function SeniorView({
             </TouchableOpacity>
 
             <Text style={[styles.sectionTitle, { color: colors.text, marginTop: 16 }]}>Family Connections</Text>
-            <TouchableOpacity
-              style={[styles.actionButton, { backgroundColor: colors.background }]}
-              onPress={() => setNavSection('settings')}
-            >
-              <Text style={styles.actionIcon}>👤</Text>
-              <Text style={[styles.actionText, { color: colors.text }]}>Account Settings</Text>
-            </TouchableOpacity>
+            {/* vc31 (issue 3): Account Settings row removed; Invitation kept */}
             <TouchableOpacity
               style={[styles.actionButton, { backgroundColor: colors.background }]}
               onPress={handleShowInviteCode}
@@ -335,12 +326,7 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.8)',
     marginTop: 2,
   },
-  settingsButton: {
-    padding: 8,
-  },
-  settingsIcon: {
-    fontSize: 24,
-  },
+  // vc31: settingsButton / settingsIcon styles removed with the header gear (issue 4)
   loadingOverlay: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: 'rgba(255,255,255,0.9)',

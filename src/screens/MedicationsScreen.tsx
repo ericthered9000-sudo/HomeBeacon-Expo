@@ -18,8 +18,10 @@ import { ThemeColors } from '../config/theme';
 import { API_URL } from '../config/api';
 import { secureFetch, secureFetchJSON } from '../utils/auth';
 import { logger } from '../utils/logger';
-import { parseUsTime, formatTime12 } from '../utils/datetime';
+import { parseUsTime, formatTime12, maskUsTimeInput, maskedTimeParts, hour12To24 } from '../utils/datetime';
 import { syncAllReminders } from '../services/NotificationService';
+
+const pad2 = (n: number) => (n < 10 ? `0${n}` : `${n}`);
 
 interface Medication {
   id: string;
@@ -62,7 +64,12 @@ export function MedicationsScreen({
   const [formDosage, setFormDosage] = useState('');
   const [formUnit, setFormUnit] = useState('');
   const [formSchedule, setFormSchedule] = useState('daily');
-  const [formTimes, setFormTimes] = useState('8:00 AM');
+  // vc31: medication times are digits-masked (HH:MM) + AM/PM toggle, mirroring
+  // the appointment form. Committed times live in timesList (24h 'HH:MM');
+  // formTime is the in-progress masked entry; formPeriod is its meridian.
+  const [formTime, setFormTime] = useState('');
+  const [formPeriod, setFormPeriod] = useState<'AM' | 'PM'>('AM');
+  const [timesList, setTimesList] = useState<string[]>([]);
   const [formInstructions, setFormInstructions] = useState('');
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
@@ -139,22 +146,34 @@ export function MedicationsScreen({
     return `${d} ${u}`;
   };
 
-  const parseTimes = (input: string): { times: string[]; error?: string } => {
-    const raw = input.split(',').map(t => t.trim()).filter(Boolean);
-    const times: string[] = [];
-    const invalid: string[] = [];
-    for (const t of raw) {
-      const parsed = parseUsTime(t);
-      if (parsed) times.push(parsed);
-      else invalid.push(t);
+  // vc31: commit a masked in-progress time into the times list.
+  // Returns the resulting list (also used by handleSave for auto-commit).
+  const commitFormTime = () => {
+    const raw = formTime.trim();
+    const parts = maskedTimeParts(raw);
+    if (!parts) {
+      setTimeError(
+        raw
+          ? 'Enter a valid time with digits, e.g. 645 for 06:45.'
+          : 'Enter a time, e.g. 645 for 06:45.'
+      );
+      return timesList;
     }
-    if (invalid.length > 0) {
-      return { times: [], error: `Invalid time(s): ${invalid.join(', ')}. Use 12-hour (e.g. 8:00 AM) or 24-hour HH:MM.` };
+    const iso = hour12To24(parts.hour12, parts.minute, formPeriod);
+    if (timesList.includes(iso)) {
+      setFormTime('');
+      setTimeError(null);
+      return timesList;
     }
-    if (times.length === 0) {
-      return { times: [], error: 'Enter at least one valid time, e.g., 8:00 AM.' };
-    }
-    return { times };
+    const next = [...timesList, iso].sort();
+    setTimesList(next);
+    setFormTime('');
+    setTimeError(null);
+    return next;
+  };
+
+  const removeFormTime = (iso: string) => {
+    setTimesList(timesList.filter((t) => t !== iso));
   };
 
   const openAdd = () => {
@@ -163,8 +182,11 @@ export function MedicationsScreen({
     setFormDosage('');
     setFormUnit('');
     setFormSchedule('daily');
-    setFormTimes('08:00');
+    setFormTime('');
+    setFormPeriod('AM');
+    setTimesList([]);
     setFormInstructions('');
+    setTimeError(null);
     setModalVisible(true);
   };
 
@@ -174,8 +196,11 @@ export function MedicationsScreen({
     setFormDosage(med.dosage || '');
     setFormUnit(med.unit || '');
     setFormSchedule(med.schedule || 'daily');
-    setFormTimes(med.times?.map(formatTime12).join(', ') || '');
+    setFormTime('');
+    setFormPeriod('AM');
+    setTimesList(med.times ? [...med.times].sort() : []);
     setFormInstructions(med.instructions || '');
+    setTimeError(null);
     setModalVisible(true);
   };
 
@@ -191,11 +216,27 @@ export function MedicationsScreen({
       Alert.alert('Error', 'Medication name is required');
       return;
     }
-    const { times, error: timeParseError } = parseTimes(formTimes);
-    if (timeParseError || times.length === 0) {
-      setTimeError(timeParseError || 'Enter at least one valid time, e.g., 8:00 AM.');
+
+    // vc31: gather times = committed chips + auto-commit of the in-progress
+    // masked entry (mirrors the appointment form's validation flow).
+    let times = timesList;
+    const raw = formTime.trim();
+    if (raw) {
+      const parts = maskedTimeParts(raw);
+      if (!parts) {
+        setTimeError('Enter a valid time with digits, e.g. 645 for 06:45.');
+        return;
+      }
+      const iso = hour12To24(parts.hour12, parts.minute, formPeriod);
+      if (!times.includes(iso)) {
+        times = [...times, iso].sort();
+      }
+    }
+    if (times.length === 0) {
+      setTimeError('Enter at least one time, e.g. 645 for 06:45, then tap Save.');
       return;
     }
+    setTimeError(null);
 
     setSaving(true);
     try {
@@ -519,6 +560,10 @@ export function MedicationsScreen({
         onRequestClose={closeModal}
       >
         <View style={styles.modalOverlay}>
+          {/* vc31: rebuilt to mirror the appointment form — a single
+              KeyboardAvoidingView + flat ScrollView (the previous nested
+              flex KeyboardAvoidingView collapsed/overflowed this modal on
+              the Galaxy family device, pushing fields and Save off-screen). */}
           <KeyboardAvoidingView
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             style={[styles.modalContent, { backgroundColor: colors.card }]}
@@ -527,10 +572,6 @@ export function MedicationsScreen({
               {editingMed ? 'Edit Medication' : 'Add Medication'}
             </Text>
 
-            <KeyboardAvoidingView
-              behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-              style={{ flex: 1 }}
-            >
             <ScrollView
               showsVerticalScrollIndicator={false}
               contentContainerStyle={styles.modalScrollContent}
@@ -592,23 +633,79 @@ export function MedicationsScreen({
                 ))}
               </View>
 
-              <Text style={[styles.label, { color: colors.text }]}>Times (e.g., 8:00 AM, 2:30 pm) *</Text>
-              <TextInput
-                style={[styles.input, { borderColor: timeError ? colors.error : colors.border, backgroundColor: colors.background, color: colors.text }]}
-                value={formTimes}
-                onChangeText={(text) => {
-                  setFormTimes(text);
-                  if (timeError) setTimeError(null);
-                }}
-                placeholder="8:00 AM, 2:30 pm"
-                placeholderTextColor={colors.textSecondary}
-                editable={!saving}
-              />
-              {timeError ? (
-                <Text style={[styles.hintText, { color: colors.error }]}>{timeError}</Text>
-              ) : (
-                <Text style={[styles.hintText, { color: colors.textSecondary }]}>Accepts 12-hour (AM/PM) or 24-hour HH:MM, comma separated.</Text>
+              <Text style={[styles.label, { color: colors.text }]}>Time (HH:MM) *</Text>
+              {timesList.length > 0 && (
+                <View style={styles.timeChipRow}>
+                  {timesList.map((t) => (
+                    <View key={t} style={styles.timeChip}>
+                      <Text style={styles.timeChipText}>{formatTime12(t)}</Text>
+                      <TouchableOpacity
+                        onPress={() => removeFormTime(t)}
+                        disabled={saving}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      >
+                        <Text style={[styles.timeChipRemove, { color: colors.error }]}>✕</Text>
+                      </TouchableOpacity>
+                    </View>
+                  ))}
+                </View>
               )}
+              <View style={styles.rowInputs}>
+                <View style={styles.rowInput}>
+                  <TextInput
+                    style={[styles.input, { borderColor: timeError ? colors.error : colors.border, backgroundColor: colors.background, color: colors.text }]}
+                    value={formTime}
+                    onChangeText={(text) => {
+                      // vc31: digits only, auto-formats to HH:MM (645 → 06:45)
+                      setFormTime(maskUsTimeInput(text));
+                      if (timeError) setTimeError(null);
+                    }}
+                    placeholder="645"
+                    placeholderTextColor={colors.textSecondary}
+                    keyboardType="number-pad"
+                    maxLength={5}
+                    editable={!saving}
+                    returnKeyType="done"
+                    onSubmitEditing={() => commitFormTime()}
+                  />
+                  {timeError ? (
+                    <Text style={[styles.hintText, { color: colors.error }]}>{timeError}</Text>
+                  ) : (
+                    <Text style={[styles.hintText, { color: colors.textSecondary }]}>Digits, e.g. 645 → 06:45</Text>
+                  )}
+                </View>
+                <View style={styles.ampmWrap}>
+                  <View style={styles.ampmRow}>
+                    {(['AM', 'PM'] as const).map((p) => (
+                      <TouchableOpacity
+                        key={p}
+                        style={[
+                          styles.ampmButton,
+                          { borderColor: formPeriod === p ? colors.primary : colors.border },
+                          formPeriod === p && { backgroundColor: colors.primary },
+                        ]}
+                        onPress={() => setFormPeriod(p)}
+                        disabled={saving}
+                        activeOpacity={0.7}
+                      >
+                        <Text style={[styles.ampmButtonText, { color: formPeriod === p ? 'white' : colors.text }]}>
+                          {p}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+              </View>
+              <TouchableOpacity
+                style={[styles.addTimeButton, { borderColor: colors.border }]}
+                onPress={() => commitFormTime()}
+                disabled={saving || !formTime.trim()}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.addTimeButtonText, { color: colors.text }]}>
+                  + Add this time
+                </Text>
+              </TouchableOpacity>
 
               <Text style={[styles.label, { color: colors.text }]}>Instructions</Text>
               <TextInput
@@ -620,10 +717,10 @@ export function MedicationsScreen({
                 multiline
                 numberOfLines={3}
                 textAlignVertical="top"
+                maxLength={500}
                 editable={!saving}
               />
             </ScrollView>
-            </KeyboardAvoidingView>
 
             <View style={styles.modalButtons}>
               <TouchableOpacity
@@ -923,6 +1020,61 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '500',
     textTransform: 'capitalize',
+  },
+  timeChipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 8,
+  },
+  timeChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#e2e8f0',
+    borderRadius: 16,
+    paddingVertical: 6,
+    paddingLeft: 12,
+    paddingRight: 8,
+  },
+  timeChipText: {
+    fontSize: 14,
+    fontWeight: '600',
+    marginRight: 6,
+  },
+  timeChipRemove: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  ampmWrap: {
+    width: 120,
+    justifyContent: 'flex-end',
+    paddingBottom: 0,
+  },
+  ampmRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  ampmButton: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  ampmButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  addTimeButton: {
+    marginTop: 8,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  addTimeButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
   },
   modalButtons: {
     flexDirection: 'row',

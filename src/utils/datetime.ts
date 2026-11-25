@@ -92,3 +92,46 @@ export function formatTime12(isoTime: string): string {
   const displayHour = hour % 12 || 12;
   return `${displayHour}:${pad(minute)} ${ampm}`;
 }
+
+/**
+ * vc31: typed input masks for date/time fields (US 12-hour convention).
+ * Date: digits only -> MM/DD/YYYY (e.g. 11292026 -> 11/29/2026)
+ * Time: digits only -> HH:MM padded (e.g. 645 -> 06:45, 1250 -> 12:50)
+ */
+export function maskUsDateInput(input: string): string {
+  const digits = input.replace(/\D/g, '').slice(0, 8);
+  if (digits.length === 0) return '';
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+}
+
+export function maskUsTimeInput(input: string): string {
+  const digits = input.replace(/\D/g, '').slice(0, 4);
+  if (digits.length === 0) return '';
+  if (digits.length <= 2) return digits;
+  // 3-4 digits: last two are minutes, the rest is the hour (padded)
+  const hour = digits.slice(0, digits.length - 2);
+  const minute = digits.slice(digits.length - 2);
+  return `${hour.padStart(2, '0')}:${minute}`;
+}
+
+/**
+ * Parse a masked HH:MM entry as 12-hour time (1-12).
+ * Returns null when incomplete or out of range.
+ */
+export function maskedTimeParts(masked: string): { hour12: number; minute: number } | null {
+  const match = masked.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return null;
+  const hour12 = parseInt(match[1], 10);
+  const minute = parseInt(match[2], 10);
+  if (hour12 < 1 || hour12 > 12 || minute > 59) return null;
+  return { hour12, minute };
+}
+
+/** Combine 12-hour parts + meridian into 24h HH:MM (AM 12 -> 00, PM 12 -> 12). */
+export function hour12To24(hour12: number, minute: number, period: 'AM' | 'PM'): string {
+  let hour = hour12 % 12;
+  if (period === 'PM') hour += 12;
+  return `${pad(hour)}:${pad(minute)}`;
+}

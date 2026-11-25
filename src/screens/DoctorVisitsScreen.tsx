@@ -19,8 +19,10 @@ import { ThemeColors } from '../config/theme';
 import { API_URL } from '../config/api';
 import { secureFetch, secureFetchJSON } from '../utils/auth';
 import { logger } from '../utils/logger';
-import { parseUsDate, parseUsTime, formatDateUs, formatTime12 } from '../utils/datetime';
+import { parseUsDate, parseUsTime, formatDateUs, formatTime12, maskUsDateInput, maskUsTimeInput, maskedTimeParts, hour12To24 } from '../utils/datetime';
 import { syncAllReminders } from '../services/NotificationService';
+
+const pad2 = (n: number) => (n < 10 ? `0${n}` : `${n}`);
 
 interface Visit {
   id: string;
@@ -67,6 +69,8 @@ export function DoctorVisitsScreen({
   const [refreshing, setRefreshing] = useState(false);
   const [dateError, setDateError] = useState<string | null>(null);
   const [timeError, setTimeError] = useState<string | null>(null);
+  // vc31: 12-hour meridian selection for the masked time input
+  const [timePeriod, setTimePeriod] = useState<'AM' | 'PM'>('AM');
 
   useEffect(() => {
     if (userId) {
@@ -154,6 +158,7 @@ export function DoctorVisitsScreen({
     setLocation('');
     setNotes('');
     setReminderDays('1');
+    setTimePeriod('AM');
     setModalVisible(true);
   };
 
@@ -162,11 +167,23 @@ export function DoctorVisitsScreen({
     setDoctorName(visit.doctor_name || '');
     setSpecialty(visit.specialty || '');
     if (visit.date_time) {
-      setDate(formatDateUs(visit.date_time));
-      setTime(formatTime12(visit.date_time));
+      // vc31: prefill as masked digits + AM/PM period from the stored datetime
+      const d = new Date(visit.date_time);
+      if (!isNaN(d.getTime())) {
+        setDate(maskUsDateInput(`${pad2(d.getMonth() + 1)}${pad2(d.getDate())}`));
+        const h24 = d.getHours();
+        const hour12 = h24 % 12 || 12;
+        setTime(maskUsTimeInput(`${pad2(hour12)}${pad2(d.getMinutes())}`));
+        setTimePeriod(h24 >= 12 ? 'PM' : 'AM');
+      } else {
+        setDate(formatDateUs(visit.date_time));
+        setTime(formatTime12(visit.date_time));
+        setTimePeriod('AM');
+      }
     } else {
       setDate('');
       setTime('');
+      setTimePeriod('AM');
     }
     setLocation(visit.location || '');
     setNotes(visit.notes || '');
@@ -184,16 +201,18 @@ export function DoctorVisitsScreen({
 
     let dateTime: string;
     const isoDate = parseUsDate(date.trim());
-    const isoTime = parseUsTime(time.trim());
+    // vc31: time entry is digits-masked HH:MM + AM/PM toggle (12-hour)
+    const timeParts = maskedTimeParts(time.trim());
     if (!isoDate) {
       setDateError('Enter a valid date like 11/16/2026 or 11/16/26.');
     }
-    if (!isoTime) {
-      setTimeError('Enter a valid time like 3:45 PM or 15:45.');
+    if (!timeParts) {
+      setTimeError('Enter a valid time with digits, e.g. 645 for 06:45.');
     }
-    if (!isoDate || !isoTime) {
+    if (!isoDate || !timeParts) {
       return;
     }
+    const isoTime = hour12To24(timeParts.hour12, timeParts.minute, timePeriod);
     try {
       dateTime = new Date(`${isoDate}T${isoTime}`).toISOString();
     } catch (err: any) {
@@ -588,42 +607,67 @@ export function DoctorVisitsScreen({
 
               <View style={styles.rowInputs}>
                 <View style={styles.rowInput}>
-                  <Text style={[styles.label, { color: colors.text }]}>Date (M/D/YYYY) *</Text>
+                  <Text style={[styles.label, { color: colors.text }]}>Date (MM/DD/YYYY) *</Text>
                   <TextInput
                     style={[styles.input, { borderColor: dateError ? colors.error : colors.border, backgroundColor: colors.background, color: colors.text }]}
                     value={date}
                     onChangeText={(text) => {
-                      setDate(text);
+                      // vc31: auto-format digits as MM/DD/YYYY while typing
+                      setDate(maskUsDateInput(text));
                       if (dateError) setDateError(null);
                     }}
-                    placeholder="11/16/2026"
+                    placeholder="11/29/2026"
                     placeholderTextColor={colors.textSecondary}
+                    keyboardType="number-pad"
+                    maxLength={10}
                     editable={!saving}
                   />
                   {dateError ? (
                     <Text style={[styles.hintText, { color: colors.error }]}>{dateError}</Text>
                   ) : (
-                    <Text style={[styles.hintText, { color: colors.textSecondary }]}>M/D/YYYY or MM/DD/YY</Text>
+                    <Text style={[styles.hintText, { color: colors.textSecondary }]}>Digits auto-format: 11292026 → 11/29/2026</Text>
                   )}
                 </View>
                 <View style={styles.rowInput}>
-                  <Text style={[styles.label, { color: colors.text }]}>Time (H:MM AM/PM) *</Text>
+                  <Text style={[styles.label, { color: colors.text }]}>Time (HH:MM) *</Text>
                   <TextInput
                     style={[styles.input, { borderColor: timeError ? colors.error : colors.border, backgroundColor: colors.background, color: colors.text }]}
                     value={time}
                     onChangeText={(text) => {
-                      setTime(text);
+                      // vc31: digits only, auto-formats to HH:MM (645 → 06:45)
+                      setTime(maskUsTimeInput(text));
                       if (timeError) setTimeError(null);
                     }}
-                    placeholder="3:45 PM"
+                    placeholder="645"
                     placeholderTextColor={colors.textSecondary}
+                    keyboardType="number-pad"
+                    maxLength={5}
                     editable={!saving}
                   />
                   {timeError ? (
                     <Text style={[styles.hintText, { color: colors.error }]}>{timeError}</Text>
                   ) : (
-                    <Text style={[styles.hintText, { color: colors.textSecondary }]}>12-hour AM/PM or 24-hour</Text>
+                    <Text style={[styles.hintText, { color: colors.textSecondary }]}>Digits, e.g. 645 → 06:45</Text>
                   )}
+                  <View style={styles.ampmRow}>
+                    {(['AM', 'PM'] as const).map((p) => (
+                      <TouchableOpacity
+                        key={p}
+                        style={[
+                          styles.ampmButton,
+                          { borderColor: timePeriod === p ? colors.primary : colors.border },
+                          timePeriod === p && { backgroundColor: colors.primary },
+                        ]}
+                        onPress={() => setTimePeriod(p)}
+                        disabled={saving}
+                        activeOpacity={0.7}
+                      >
+                        <Text style={[styles.ampmButtonText, { color: timePeriod === p ? 'white' : colors.text }]}>
+                          {p}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
                 </View>
               </View>
 
@@ -987,6 +1031,22 @@ const styles = StyleSheet.create({
   },
   rowInput: {
     flex: 1,
+  },
+  ampmRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 8,
+  },
+  ampmButton: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  ampmButtonText: {
+    fontSize: 15,
+    fontWeight: '600',
   },
   modalButtons: {
     flexDirection: 'row',

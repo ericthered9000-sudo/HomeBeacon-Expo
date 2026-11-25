@@ -63,6 +63,18 @@ react {
     autolinkLibrariesWithApp()
 }
 
+// vc33 (tessa-021 F3): SettingsScreen.tsx inlines app.json's expo.version into
+// index.android.bundle at bundle time. With a cached Release JS bundle task
+// the shipped bundle could still carry the PREVIOUS app.json (the vc32 build
+// shipped 'v1.0.11' in Settings while versionName was 1.0.12). Force the
+// bundle task to always re-run so a version bump built into the same build is
+// guaranteed to reach the in-app version string.
+tasks.whenTaskAdded { task ->
+    if (task.name.contains('bundleReleaseJsAndAssets')) {
+        task.outputs.upToDateWhen { false }
+    }
+}
+
 /**
  * Set this to true in release builds to optimize the app using [R8](https://developer.android.com/topic/performance/app-optimization/enable-app-optimization).
  */
@@ -92,8 +104,8 @@ android {
         applicationId 'com.homebeacon.app'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 32
-        versionName "1.0.12"
+        versionCode 33
+        versionName "1.0.13"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
     }

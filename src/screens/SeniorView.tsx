@@ -5,7 +5,6 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  SafeAreaView,
   Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -189,7 +188,8 @@ export function SeniorView({
 
   return (
     <ErrorBoundary>
-      <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+      {/* vc33 (tessa-021 QA): plain View + insets.top so the header greeting clears the status-bar clock. */}
+      <View style={[styles.container, { backgroundColor: colors.background, paddingTop: insets.top }]}>
         {/* Header — vc31: gear icon removed (issue 4); Settings stays on the bottom nav */}
         <View style={[styles.header, { backgroundColor: colors.primary }]}>
           <View style={styles.headerLeft}>
@@ -271,7 +271,7 @@ export function SeniorView({
               <Text style={styles.checkinText}>I'm Okay!</Text>
             </TouchableOpacity>
 
-            <Text style={[styles.sectionTitle, { color: colors.text, marginTop: 16 }]}>Family Connections</Text>
+            <Text style={[styles.sectionTitle, { color: colors.text, marginTop: 10 }]}>Family Connections</Text>
             {/* vc31 (issue 3): Account Settings row removed; Invitation kept */}
             <TouchableOpacity
               style={[styles.actionButton, { backgroundColor: colors.background }]}
@@ -298,7 +298,7 @@ export function SeniorView({
         />
 
         <OfflineBanner />
-      </SafeAreaView>
+      </View>
     </ErrorBoundary>
   );
 }
@@ -311,7 +311,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: 16,
+    // vc33 (tessa-021): vertical padding tightened so the static top stack
+    // leaves real height for the ScrollView below.
+    paddingVertical: 12,
+    paddingHorizontal: 16,
   },
   headerLeft: {
     flex: 1,
@@ -338,7 +341,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollViewContent: {
-    paddingBottom: 20,
+    paddingBottom: 12,
   },
   feedbackToast: {
     marginHorizontal: 16,
@@ -353,13 +356,13 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   emergencyContainer: {
-    marginTop: 8,
-    marginBottom: 16,
+    marginTop: 4,
+    marginBottom: 8,
   },
   card: {
-    margin: 16,
-    marginBottom: 16,
-    padding: 20,
+    margin: 12,
+    marginBottom: 12,
+    padding: 14,
     borderRadius: 12,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
@@ -368,28 +371,33 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   cardTitle: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: 'bold',
-    marginBottom: 16,
+    marginBottom: 8,
     textAlign: 'center',
   },
+  // vc33 (tessa-021): slimmed wellness score block — on the 1440x3120 QA
+  // device the static stack (header + SOS + score card + action footer + nav)
+  // exceeded the viewport, so the Recent Activity ScrollView received zero
+  // height and home could not scroll. Static blocks stay FIXED (per spec);
+  // they are only compacted.
   scoreDisplay: {
-    borderWidth: 4,
+    borderWidth: 3,
     borderRadius: 50,
-    width: 120,
-    height: 120,
+    width: 88,
+    height: 88,
     justifyContent: 'center',
     alignItems: 'center',
     marginHorizontal: 'auto',
   },
   score: {
-    fontSize: 48,
+    fontSize: 36,
     fontWeight: 'bold',
   },
   scoreLabel: {
-    fontSize: 14,
+    fontSize: 12,
     textAlign: 'center',
-    marginTop: 8,
+    marginTop: 4,
   },
   checkinSection: {
     marginHorizontal: 16,
@@ -398,15 +406,15 @@ const styles = StyleSheet.create({
   actionFooter: {
     borderTopWidth: 1,
     paddingHorizontal: 16,
-    paddingTop: 12,
+    paddingTop: 8,
   },
   sectionTitle: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '600',
-    marginBottom: 12,
+    marginBottom: 8,
   },
   checkinButton: {
-    paddingVertical: 16,
+    paddingVertical: 12,
     paddingHorizontal: 24,
     borderRadius: 12,
     flexDirection: 'row',
@@ -447,7 +455,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   actionButton: {
-    paddingVertical: 14,
+    paddingVertical: 10,
     paddingHorizontal: 16,
     borderRadius: 10,
     flexDirection: 'row',
@@ -464,12 +472,12 @@ const styles = StyleSheet.create({
   },
   hint: {
     fontSize: 13,
-    marginBottom: 12,
+    marginBottom: 8,
   },
   privacySection: {
     marginHorizontal: 16,
-    marginBottom: 24,
-    padding: 16,
+    marginBottom: 12,
+    padding: 12,
     borderRadius: 12,
   },
   privacyText: {

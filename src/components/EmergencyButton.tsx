@@ -140,10 +140,10 @@ export function EmergencyButton({ onEmergencyCall, colors = defaultColors }: Eme
 const styles = StyleSheet.create({
   button: {
     borderRadius: 16,
-    padding: 20,
+    padding: 16,
     alignItems: 'center',
     marginHorizontal: 16,
-    marginBottom: 16,
+    marginBottom: 12,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
@@ -153,7 +153,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   icon: {
-    fontSize: 32,
+    fontSize: 28,
     marginBottom: 4,
   },
   text: {

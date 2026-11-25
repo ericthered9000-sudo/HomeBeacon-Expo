@@ -97,6 +97,12 @@ export function formatTime12(isoTime: string): string {
  * vc31: typed input masks for date/time fields (US 12-hour convention).
  * Date: digits only -> MM/DD/YYYY (e.g. 11292026 -> 11/29/2026)
  * Time: digits only -> HH:MM padded (e.g. 645 -> 06:45, 1250 -> 12:50)
+ *
+ * vc33 (tessa-021 F2): 4-digit entries starting with 10/11/12 mean
+ * hour:first-two (1000 -> 10:00, 1045 -> 10:45, 1234 -> 12:34). The 3-digit
+ * intermediate then renders '10:0' (4 chars), which also leaves room under
+ * the field's maxLength=5 so the 4th digit lands — before, '100' completed
+ * to a full '01:00' (5 chars) and the trailing keystroke was dropped.
  */
 export function maskUsDateInput(input: string): string {
   const digits = input.replace(/\D/g, '').slice(0, 8);
@@ -110,6 +116,12 @@ export function maskUsTimeInput(input: string): string {
   const digits = input.replace(/\D/g, '').slice(0, 4);
   if (digits.length === 0) return '';
   if (digits.length <= 2) return digits;
+  // vc33 (tessa-021 F2): leading 10/11/12 -> the first two digits ARE the
+  // hour (1000 -> '10:00', 1045 -> '10:45'). The 2-char-hour mask keeps the
+  // 3-digit intermediate under maxLength=5 so the 4th keystroke registers.
+  if (digits.startsWith('10') || digits.startsWith('11') || digits.startsWith('12')) {
+    return `${digits.slice(0, 2)}:${digits.slice(2)}`;
+  }
   // 3-4 digits: last two are minutes, the rest is the hour (padded)
   const hour = digits.slice(0, digits.length - 2);
   const minute = digits.slice(digits.length - 2);

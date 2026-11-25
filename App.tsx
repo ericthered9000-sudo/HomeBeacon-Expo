@@ -495,6 +495,7 @@ function AppContent() {
           onBack={handleBack}
           onRequestCheckIn={handleRequestCheckIn}
           onUpgrade={handleOpenUpgrade}
+          onSeniorConnected={(sid: string) => { void fetchSeniorData(sid); }}
           feedback={feedback}
           colors={colors}
           currentTheme={currentTheme}

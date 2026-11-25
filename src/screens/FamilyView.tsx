@@ -45,6 +45,12 @@ interface FamilyViewProps {
   onBack: () => void;
   onRequestCheckIn: (message: string) => void;
   onUpgrade?: () => void;
+  /**
+   * vc36 (tessa-vc35-qa-004 fix 1): called after a successful invite redeem
+   * so App refetches the connected senior's wellness. Without it the
+   * wellness score stays '-' until an app restart.
+   */
+  onSeniorConnected?: (seniorId: string) => void;
   feedback?: { type: 'success' | 'error'; message: string } | null;
   colors: ThemeColors;
   currentTheme: ThemeName;
@@ -71,6 +77,7 @@ export function FamilyView({
   onBack,
   onRequestCheckIn,
   onUpgrade,
+  onSeniorConnected,
   feedback,
   colors,
   currentTheme,
@@ -105,7 +112,7 @@ export function FamilyView({
     }
   }, [seniorId]);
 
-  const fetchConnection = async (userId: string) => {
+  const fetchConnection = async (userId: string): Promise<FamilyConnection | null> => {
     try {
       setConnectionLoading(true);
       setConnectionError(null);
@@ -117,6 +124,7 @@ export function FamilyView({
         const data = await res.json();
         if (Array.isArray(data) && data.length > 0) {
           setConnection(data[0]);
+          return data[0];
         } else {
           setConnection(null);
         }
@@ -130,6 +138,7 @@ export function FamilyView({
     } finally {
       setConnectionLoading(false);
     }
+    return null;
   };
 
   const fetchSeniorMeds = async (sid: string) => {
@@ -209,10 +218,20 @@ export function FamilyView({
     setLoading(true);
     setConnectionError(null);
     try {
+      // vc36 (tessa-vc35-qa-004 fix 2): the backend stores codes as
+      // 'HB-XXXXXXXX' and redeems by exact match, so the hyphen-less form
+      // ('HBMWLRJS3J') was rejected. Normalize input by stripping spaces
+      // and hyphens, uppercasing, then re-inserting the canonical hyphen —
+      // 'HBMWLRJS3J' now redeems exactly like 'HB-MWLRJS3J'.
+      const normalized = inviteCode.replace(/[\s-]/g, '').toUpperCase();
+      const code = /^HB[A-Z0-9]{8}$/.test(normalized)
+        ? `HB-${normalized.slice(2)}`
+        : normalized;
+
       const res = await secureFetchJSON(`${API_URL}/api/v1/invites/redeem`, {
         method: 'POST',
         body: JSON.stringify({
-          code: inviteCode.trim().toUpperCase(),
+          code,
           familyMemberId: user.id,
         }),
       });
@@ -220,7 +239,12 @@ export function FamilyView({
       if (res.ok) {
         setShowConnectModal(false);
         setInviteCode('');
-        await fetchConnection(user.id);
+        const conn = await fetchConnection(user.id);
+        // vc36 (tessa-vc35-qa-004 fix 1): ask App to refetch the senior's
+        // wellness so the score renders in this session, no restart needed.
+        if (conn?.senior_id) {
+          onSeniorConnected?.(conn.senior_id);
+        }
       } else {
         const data = await res.json().catch(() => ({}));
         setConnectionError(data.error || 'Invalid invite code');
@@ -552,7 +576,7 @@ export function FamilyView({
                 )}
                 <TextInput
                   style={[styles.modalInput, { borderColor: colors.border, backgroundColor: colors.background, color: colors.text }]}
-                  placeholder="Invite code (e.g., ABC123)"
+                  placeholder="Invite code (e.g., HB-MWLRJS3J)"
                   placeholderTextColor={colors.textSecondary}
                   value={inviteCode}
                   onChangeText={(text) => {

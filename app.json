@@ -2,7 +2,7 @@
   "expo": {
     "name": "HomeBeacon",
     "slug": "homebeacon",
-    "version": "1.0.11",
+    "version": "1.0.12",
     "icon": "./assets/icon-lighthouse.png",
     "userInterfaceStyle": "light",
     "splash": {
@@ -34,7 +34,7 @@
         "backgroundImage": "./assets/icon-lighthouse.png"
       },
       "package": "com.homebeacon.app",
-      "versionCode": 31,
+      "versionCode": 32,
       "softwareKeyboardLayoutMode": "resize",
       "permissions": [
         "INTERNET",

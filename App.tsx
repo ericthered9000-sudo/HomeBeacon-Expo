@@ -159,6 +159,18 @@ function AppContent() {
     }
   };
 
+  // vc34 (tessa-022R minor b): backend returns naive UTC timestamps
+  // ('2026-11-25 03:35:34', no timezone marker). new Date() parses those as
+  // LOCAL time, so check-ins rendered in UTC. Normalize to ISO-8601 with a
+  // 'Z' so they render in the device's local timezone.
+  const parseBackendTimestamp = (raw: any): Date => {
+    if (typeof raw !== 'string') return new Date();
+    const hasTz = /Z$/i.test(raw) || /[+-]\d{2}:?\d{2}$/.test(raw);
+    const normalized = hasTz ? raw.replace(' ', 'T') : raw.replace(' ', 'T') + 'Z';
+    const d = new Date(normalized);
+    return isNaN(d.getTime()) ? new Date(raw) : d;
+  };
+
   const fetchSeniorData = async (userId: string) => {
     try {
       const wellnessRes = await fetchWithRetry(`${API_URL}/api/v1/wellness/${userId}`, {
@@ -179,7 +191,7 @@ function AppContent() {
         if (activityData && Array.isArray(activityData)) {
           setActivities(activityData.map((a: any) => ({
             type: a.type,
-            time: new Date(a.timestamp).toLocaleTimeString('en-US', {
+            time: parseBackendTimestamp(a.timestamp).toLocaleTimeString('en-US', {
               hour: '2-digit',
               minute: '2-digit',
               hour12: true,

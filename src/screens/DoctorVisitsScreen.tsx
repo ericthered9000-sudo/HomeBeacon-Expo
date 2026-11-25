@@ -327,7 +327,9 @@ export function DoctorVisitsScreen({
   const formatDateDisplay = (iso: string) => {
     const today = new Date();
     const appointmentDate = new Date(iso);
-    const diffDays = Math.ceil((appointmentDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    // vc34 (tessa-022R minor a): floor, not ceil — an appointment later
+    // this calendar day is 'Today', tomorrow is 'Tomorrow'/'In 1 day'.
+    const diffDays = Math.floor((appointmentDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
     if (diffDays === 0) return 'Today';
     if (diffDays === 1) return 'Tomorrow';
     if (diffDays > 0 && diffDays < 7) return `In ${diffDays} days`;

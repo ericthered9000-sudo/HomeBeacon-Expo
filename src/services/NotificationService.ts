@@ -1,9 +1,10 @@
 /**
  * NotificationService (vc29) — local notification scheduling for HomeBeacon.
  *
- * Appointments: one-shot reminder at (visit local date − reminder_days_before days) at
- *   09:00 device-local time — the same rule the deployed backend's createVisit used.
- *   Triggers that land in the past are skipped.
+ * Appointments: one-shot reminder on the appointment's calendar date minus
+ *   reminder_days_before days, at the appointment's OWN wall-clock time in
+ *   America/Chicago (vc34 / tessa-022 D1; before vc34 a fixed 09:00
+ *   device-local rule was used). Triggers that land in the past are skipped.
  * Medications: repeating daily reminder for each HH:MM entry in times[].
  *
  * Local notifications are device-scoped (no server push in vc29), so the schedule
@@ -110,26 +111,70 @@ export async function requestReminderPermissions(): Promise<boolean> {
   }
 }
 
+/** Fixed reminder timezone — appointment wall-clock rules live here. */
+const APPT_TIME_ZONE = 'America/Chicago';
+
+/** Y/M/D/h(0-23)/min wall-clock parts of an instant in APPT_TIME_ZONE. */
+function chicagoParts(ts: number): { y: number; m: number; d: number; h: number; mi: number } {
+  const fmt = new Intl.DateTimeFormat('en-US', {
+    timeZone: APPT_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  const o: Record<string, string> = {};
+  for (const part of fmt.formatToParts(new Date(ts))) o[part.type] = part.value;
+  return {
+    y: parseInt(o.year, 10),
+    m: parseInt(o.month, 10),
+    d: parseInt(o.day, 10),
+    h: ((parseInt(o.hour, 10) % 24) + 24) % 24, // en-US hour12:false yields '24' at 00:xx
+    mi: parseInt(o.minute, 10),
+  };
+}
+
+/** APPT_TIME_ZONE wall-clock time → exact UTC instant (DST-safe, iterative). */
+function chicagoToEpoch(y: number, m: number, d: number, h: number, mi: number): number {
+  const want = Date.UTC(y, m - 1, d, h, mi);
+  let ts = want;
+  for (let i = 0; i < 3; i++) {
+    const p = chicagoParts(ts);
+    const got = Date.UTC(p.y, p.m - 1, p.d, p.h, p.mi);
+    if (got === want) break;
+    ts += want - got;
+  }
+  return ts;
+}
+
 /**
- * Appointment trigger date: the visit's local calendar date minus
- * reminder_days_before days, at 09:00 local time. Returns null when the
- * calculated trigger is already in the past (or the date is invalid).
+ * Appointment trigger date (vc34 / tessa-022 D1): the appointment's calendar
+ * date minus reminder_days_before days, at the appointment's OWN wall-clock
+ * time in America/Chicago — precise to the minute and DST-correct. (vc33
+ * used a fixed 09:00 device-local rule, which computed the wrong epoch and
+ * skipped evening appointments whose 09:00 trigger was already past.)
+ * Returns null when the calculated trigger is already in the past (or the
+ * date is invalid).
  */
 export function computeVisitTriggerDate(visit: VisitLite): Date | null {
-  const visitDate = new Date(visit.date_time);
-  if (isNaN(visitDate.getTime())) return null;
+  const visitMs = new Date(visit.date_time).getTime();
+  if (isNaN(visitMs)) return null;
   const days =
     typeof visit.reminder_days_before === 'number' && visit.reminder_days_before >= 0
       ? visit.reminder_days_before
       : 1;
+  const appt = chicagoParts(visitMs);
+  const offsetDate = new Date(Date.UTC(appt.y, appt.m - 1, appt.d - days, appt.h, appt.mi));
   const trigger = new Date(
-    visitDate.getFullYear(),
-    visitDate.getMonth(),
-    visitDate.getDate() - days,
-    9,
-    0,
-    0,
-    0,
+    chicagoToEpoch(
+      offsetDate.getUTCFullYear(),
+      offsetDate.getUTCMonth() + 1,
+      offsetDate.getUTCDate(),
+      appt.h,
+      appt.mi,
+    ),
   );
   if (trigger.getTime() <= Date.now()) return null; // past trigger — skip
   return trigger;

@@ -363,6 +363,15 @@ export function MedicationsScreen({
     return meds.filter(med => med.times.some(time => time <= currentTime));
   };
 
+  // vc34 (tessa-022R minor c): re-render every 30s so the Today's Medications
+  // count self-corrects when a saved dose's time window arrives without any
+  // other state change.
+  const [, setNowTick] = useState(0);
+  useEffect(() => {
+    const iv = setInterval(() => setNowTick((t) => t + 1), 30000);
+    return () => clearInterval(iv);
+  }, []);
+
   const todayMeds = getTodayMeds();
   const now = new Date();
   const takenCount = todayMeds.filter(m => m.last_taken && new Date(m.last_taken).toDateString() === now.toDateString()).length;
@@ -538,6 +547,23 @@ export function MedicationsScreen({
                     </Text>
                   )}
                 </View>
+
+                {!readOnly && (
+                  <View style={styles.medActions}>
+                    <TouchableOpacity
+                      style={[styles.statusButton, styles.editButton, { backgroundColor: colors.border }]}
+                      onPress={() => openEdit(med)}
+                    >
+                      <Text style={[styles.statusButtonText, { color: colors.text }]}>✏️ Edit</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.statusButton, styles.skipButton, { backgroundColor: colors.error }]}
+                      onPress={() => handleDelete(med.id)}
+                    >
+                      <Text style={styles.statusButtonText}>🗑️ Delete</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
               </View>
             ))}
           </View>

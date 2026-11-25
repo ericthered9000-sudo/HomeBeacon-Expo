@@ -122,7 +122,15 @@ export function maskUsTimeInput(input: string): string {
   if (digits.startsWith('10') || digits.startsWith('11') || digits.startsWith('12')) {
     return `${digits.slice(0, 2)}:${digits.slice(2)}`;
   }
-  // 3-4 digits: last two are minutes, the rest is the hour (padded)
+  // vc34 (tessa-022 D2): a 3-digit entry with a leading 0 (090) means the
+  // first two digits ARE the padded hour — render the 4-char intermediate
+  // '09:0' so the 4th keystroke lands under maxLength=5 ('0900' -> '09:00').
+  // Before, hour='0'/minute='90' composed a complete invalid '00:90' (5 chars)
+  // that maxed the field and swallowed subsequent typing.
+  if (digits.length === 3 && digits.startsWith('0')) {
+    return `${digits.slice(0, 2)}:${digits.slice(2)}`;
+  }
+  // remaining 3-4 digits: last two are minutes, the rest is the hour (padded)
   const hour = digits.slice(0, digits.length - 2);
   const minute = digits.slice(digits.length - 2);
   return `${hour.padStart(2, '0')}:${minute}`;

@@ -178,8 +178,9 @@ function AppContent() {
       });
       if (wellnessRes.ok) {
         const wellnessData = await safeJsonParse(wellnessRes);
-        if (wellnessData?.score !== undefined) {
-          setWellnessScore(wellnessData.score);
+        const wellnessScoreValue = wellnessData?.data?.score ?? wellnessData?.score;
+        if (wellnessScoreValue !== undefined) {
+          setWellnessScore(wellnessScoreValue);
         }
       }
 

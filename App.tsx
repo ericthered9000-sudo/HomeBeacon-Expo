@@ -171,6 +171,18 @@ function AppContent() {
     return isNaN(d.getTime()) ? new Date(raw) : d;
   };
 
+  // bob-vc38: family-readable alert stream. The alerts table is auth-scoped
+  // (family-unreadable), while /api/v1/alerts/fall also mirrors its write into
+  // activity_events (type 'fall') and manual SOS emits type 'sos_alert' - so the
+  // family Alerts tab is derived from the same senior-keyed activity GET the
+  // Activity tab already reads.
+  const ALERT_EVENT_TYPES = ['sos_alert', 'fall', 'no_movement', 'emergency'];
+  const alertLabel = (event: any): string => {
+    if (event.value?.source === 'sos_button' || event.type === 'sos_alert') return 'Emergency SOS';
+    if (event.type === 'no_movement') return 'No-movement alert';
+    return 'Fall detected';
+  };
+
   const fetchSeniorData = async (userId: string) => {
     try {
       const wellnessRes = await fetchWithRetry(`${API_URL}/api/v1/wellness/${userId}`, {
@@ -184,20 +196,32 @@ function AppContent() {
         }
       }
 
-      const activityRes = await fetchWithRetry(`${API_URL}/api/v1/activity/${userId}?limit=10`, {
+      const activityRes = await fetchWithRetry(`${API_URL}/api/v1/activity/${userId}?limit=30`, {
         credentials: 'include',
       });
       if (activityRes.ok) {
         const activityData = await safeJsonParse(activityRes);
         if (activityData && Array.isArray(activityData)) {
-          setActivities(activityData.map((a: any) => ({
-            type: a.type,
+          // Timeline keeps its 10-row cap; alerts scan the wider 30-row window.
+          setActivities(activityData.slice(0, 10).map((a: any) => ({
+            type: ALERT_EVENT_TYPES.includes(a.type) ? alertLabel(a) : a.type,
             time: parseBackendTimestamp(a.timestamp).toLocaleTimeString('en-US', {
               hour: '2-digit',
               minute: '2-digit',
               hour12: true,
             }),
           })));
+          setAlerts(activityData
+            .filter((e: any) => ALERT_EVENT_TYPES.includes(e.type))
+            .map((e: any) => (
+              `${alertLabel(e)} — ${parseBackendTimestamp(e.timestamp).toLocaleString('en-US', {
+                month: 'short',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: true,
+              })}`
+            )));
         }
       }
     } catch (err) {
@@ -324,6 +348,53 @@ function AppContent() {
       }
     } catch (err: any) {
       logger.error('Failed to record activity:', err);
+    }
+  };
+
+  // bob-vc38: senior SOS emission on confirmed EMERGENCY activation. Primary
+  // surface is the alerts POST (/api/v1/alerts/fall); its activity_events mirror
+  // is what the family Alerts tab reads, so rejection falls back to the direct
+  // activity POST Quick Check-In already uses (prod /alerts/fall currently 500s
+  // ALERT_ERROR - separate backend lane). Never throws into the UI.
+  const handleEmergencyAlert = async () => {
+    if (!user || isOffline) {
+      logger.error('SOS alert not emitted:', user ? 'offline' : 'not signed in');
+      return;
+    }
+    const emit = async (url: string, body: object) => {
+      const response = await fetchWithRetry(url, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      return { ok: response.ok, status: response.status };
+    };
+
+    try {
+      const alertsRes = await emit(`${API_URL}/api/v1/alerts/fall`, {
+        type: 'emergency_sos',
+        timestamp: new Date().toISOString(),
+        data: { source: 'sos_button', note: 'Manual SOS from EMERGENCY button', confidence: 1 },
+      });
+      if (alertsRes.ok) return;
+      logger.error(`SOS alert rejected by /api/v1/alerts/fall (${alertsRes.status})`);
+    } catch (err) {
+      logger.error('SOS alert request to /api/v1/alerts/fall failed:', err);
+    }
+
+    try {
+      const activityRes = await emit(`${API_URL}/api/v1/activity`, {
+        userId: user.id,
+        type: 'sos_alert',
+        timestamp: new Date().toISOString(),
+        value: { source: 'sos_button', note: 'Manual SOS from EMERGENCY button', confidence: 1 },
+      });
+      if (!activityRes.ok) {
+        logger.error(`SOS alert rejected by /api/v1/activity (${activityRes.status})`);
+      }
+    } catch (err) {
+      logger.error('SOS alert request to /api/v1/activity failed:', err);
     }
   };
 
@@ -472,6 +543,7 @@ function AppContent() {
           onBack={handleBack}
           onRecordActivity={handleRecordActivity}
           onCheckIn={handleCheckIn}
+          onEmergencyAlert={handleEmergencyAlert}
           onUpgrade={handleOpenUpgrade}
           onUpdateDisplayName={handleUpdateDisplayName}
           feedback={feedback}

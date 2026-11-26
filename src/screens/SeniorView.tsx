@@ -29,6 +29,7 @@ interface SeniorViewProps {
   onBack: () => void;
   onRecordActivity: (type: string) => void;
   onCheckIn: () => void;
+  onEmergencyAlert?: () => void;
   onUpgrade?: () => void;
   onUpdateDisplayName?: (name: string) => void;
   feedback?: { type: 'success' | 'error'; message: string } | null;
@@ -45,6 +46,7 @@ export function SeniorView({
   onBack,
   onRecordActivity,
   onCheckIn,
+  onEmergencyAlert,
   onUpgrade,
   onUpdateDisplayName,
   feedback,
@@ -215,7 +217,7 @@ export function SeniorView({
             scroll container. Only the supplementary cards below scroll. */}
         {navSection === 'home' && (
           <View style={styles.emergencyContainer}>
-            <EmergencyButton colors={colors} />
+            <EmergencyButton colors={colors} onEmergencyAlert={onEmergencyAlert} />
           </View>
         )}
 

@@ -2,7 +2,7 @@
   "expo": {
     "name": "HomeBeacon",
     "slug": "homebeacon",
-    "version": "1.0.17",
+    "version": "1.0.18",
     "icon": "./assets/icon-lighthouse.png",
     "userInterfaceStyle": "light",
     "splash": {

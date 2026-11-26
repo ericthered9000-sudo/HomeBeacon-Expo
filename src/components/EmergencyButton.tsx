@@ -11,6 +11,7 @@ import { ThemeColors } from '../config/theme';
 
 interface EmergencyButtonProps {
   onEmergencyCall?: () => void;
+  onEmergencyAlert?: () => void;
   colors?: ThemeColors;
 }
 
@@ -33,7 +34,7 @@ const defaultColors: ThemeColors = {
   sos: '#dc2626',
 };
 
-export function EmergencyButton({ onEmergencyCall, colors = defaultColors }: EmergencyButtonProps) {
+export function EmergencyButton({ onEmergencyCall, onEmergencyAlert, colors = defaultColors }: EmergencyButtonProps) {
   const [isHolding, setIsHolding] = useState(false);
   const [progress, setProgress] = useState(0);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -69,6 +70,9 @@ export function EmergencyButton({ onEmergencyCall, colors = defaultColors }: Eme
   }, [isHolding]);
 
   const handleConfirm = () => {
+    // bob-vc38: confirmed SOS activation now emits a family alert before handing
+    // off to the dialer. Hold UI/timing is unchanged (scope B cancelled by dispatch).
+    onEmergencyAlert?.();
     if (onEmergencyCall) {
       onEmergencyCall();
     } else {

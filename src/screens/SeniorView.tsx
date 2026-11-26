@@ -254,6 +254,27 @@ export function SeniorView({
             </View>
           )}
 
+          {/* vc37 (bob-vc37-comingsoon-001): non-interactive teaser for the
+              planned smartwatch & fitness integration. Static card: no onPress,
+              no placeholder counters, no fake data (docs/RELEASE_PRICING_PLAN_2026-03-19.md).
+              Lives INSIDE the ScrollView, so the fixed SOS + wellness stack and
+              the action footer keep their vc33/vc35 layout gates. */}
+          {navSection === 'home' && (
+            <View style={[styles.card, styles.teaserCard, { backgroundColor: colors.card }]}>
+              <View style={styles.teaserRow}>
+                <Text style={[styles.cardTitle, { color: colors.text, marginBottom: 0, textAlign: 'left', flex: 1 }]}>
+                  Smartwatch & fitness tracking
+                </Text>
+                <View style={[styles.teaserPill, { backgroundColor: colors.primaryLight + '20' }]}>
+                  <Text style={[styles.teaserPillText, { color: colors.primary }]}>Coming soon</Text>
+                </View>
+              </View>
+              <Text style={[styles.teaserSubtext, { color: colors.textSecondary }]}>
+                Steps, sleep &amp; more — right from Dad&apos;s watch
+              </Text>
+            </View>
+          )}
+
           <View style={[styles.privacySection, { backgroundColor: colors.primaryLight + '20' }]}>
             <Text style={[styles.privacyText, { color: colors.primary }]}>🔒 You control what's shared. Family can see your wellness score and check-ins.</Text>
           </View>
@@ -375,6 +396,30 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     marginBottom: 8,
     textAlign: 'center',
+  },
+  // vc37: coming-soon teaser — compact one-row card so the scroll area stays
+  // tall; pill uses the same primaryLight tint recipe as the privacy section.
+  teaserCard: {
+    marginTop: 2,
+    marginBottom: 2,
+  },
+  teaserRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  teaserPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    marginLeft: 8,
+  },
+  teaserPillText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  teaserSubtext: {
+    fontSize: 13,
+    marginTop: 8,
   },
   // vc33 (tessa-021): slimmed wellness score block — on the 1440x3120 QA
   // device the static stack (header + SOS + score card + action footer + nav)

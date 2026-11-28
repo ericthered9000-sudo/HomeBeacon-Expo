@@ -90,11 +90,15 @@ export function FamilyView({
   const [inviteCode, setInviteCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [connectionLoading, setConnectionLoading] = useState(true);
-  const [connection, setConnection] = useState<FamilyConnection | null>(null);
+  // Multi-home (bob-hb-multihome-001): connections holds every linked senior;
+  // the selected one drives header, meds, appointments.
+  const [connections, setConnections] = useState<FamilyConnection[]>([]);
+  const [selectedSeniorId, setSelectedSeniorId] = useState<string | null>(null);
   const [seniorMeds, setSeniorMeds] = useState<Medication[]>([]);
   const [medsLoading, setMedsLoading] = useState(false);
   const [connectionError, setConnectionError] = useState<string | null>(null);
 
+  const connection = connections.find((c) => c.senior_id === selectedSeniorId) ?? null;
   const seniorId = connection?.senior_id;
   const seniorName = connection?.senior_name || 'your senior';
 
@@ -122,19 +126,33 @@ export function FamilyView({
 
       if (res.ok) {
         const data = await res.json();
-        if (Array.isArray(data) && data.length > 0) {
-          setConnection(data[0]);
-          return data[0];
-        } else {
-          setConnection(null);
+        if (Array.isArray(data)) {
+          // GAP4 mirror (bob-hb-multihome-001): newest-first client-side so the
+          // multi-home switcher is deterministic before the backend deploys.
+          const sorted = [...data].sort((a, b) =>
+            (b.created_at ?? '').localeCompare(a.created_at ?? '')
+          );
+          setConnections(sorted);
+          // Keep the current selection when it still exists (multi-home);
+          // otherwise default to the first row — as single-connection today.
+          setSelectedSeniorId((current) =>
+            current && sorted.some((c) => c.senior_id === current)
+              ? current
+              : (sorted[0]?.senior_id ?? null)
+          );
+          return sorted[0] ?? null;
         }
+        setConnections([]);
+        setSelectedSeniorId(null);
       } else {
-        setConnection(null);
+        setConnections([]);
+        setSelectedSeniorId(null);
       }
     } catch (err: any) {
       logger.error('Failed to fetch family connection', err);
       setConnectionError('Could not check connection');
-      setConnection(null);
+      setConnections([]);
+      setSelectedSeniorId(null);
     } finally {
       setConnectionLoading(false);
     }
@@ -243,6 +261,10 @@ export function FamilyView({
         // vc36 (tessa-vc35-qa-004 fix 1): ask App to refetch the senior's
         // wellness so the score renders in this session, no restart needed.
         if (conn?.senior_id) {
+          // GAP1/GAP2 (bob-hb-multihome-001): the redeemed code adds a new
+          // (newest-first) connection — land the user on the newly added home
+          // so the header matches the switcher.
+          setSelectedSeniorId(conn.senior_id);
           onSeniorConnected?.(conn.senior_id);
         }
       } else {
@@ -315,6 +337,62 @@ export function FamilyView({
               renderNotConnected()
             ) : (
               <>
+                {/* Multi-home (bob-hb-multihome-001): senior switcher for
+                    accounts linked to more than one senior, plus the
+                    always-reachable connect-another entry (GAP1). */}
+                {connections.length > 1 && (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.homeSwitcher}
+                    testID="home-switcher"
+                  >
+                    {connections.map((c) => (
+                      <TouchableOpacity
+                        key={c.senior_id}
+                        style={[
+                          styles.homeChip,
+                          { backgroundColor: colors.card },
+                          c.senior_id === selectedSeniorId && [
+                            styles.homeChipActive,
+                            { borderColor: colors.primary },
+                          ],
+                        ]}
+                        onPress={() => {
+                          if (c.senior_id !== selectedSeniorId) {
+                            setSelectedSeniorId(c.senior_id);
+                            onSeniorConnected?.(c.senior_id);
+                          }
+                        }}
+                        testID={`home-chip-${c.senior_id}`}
+                      >
+                        <Text
+                          style={[
+                            styles.homeChipText,
+                            { color: colors.text },
+                            c.senior_id === selectedSeniorId && styles.homeChipActiveText,
+                          ]}
+                        >
+                          {c.senior_name ?? 'Senior'}'s home
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                )}
+                {connections.length > 0 && (
+                  <TouchableOpacity
+                    style={[styles.addHomeButton, { borderColor: colors.primary }]}
+                    onPress={() => {
+                      setConnectionError(null);
+                      setShowConnectModal(true);
+                    }}
+                    testID="connect-another-home"
+                  >
+                    <Text style={[styles.addHomeButtonText, { color: colors.primary }]}>
+                      + Connect Another Senior's Home
+                    </Text>
+                  </TouchableOpacity>
+                )}
                 {/* Connected Card */}
                 <View style={[styles.card, { backgroundColor: colors.card }]}>
                   <Text style={[styles.cardTitle, { color: colors.text }]}>Connected to {seniorName}</Text>
@@ -913,5 +991,40 @@ const styles = StyleSheet.create({
   modalButtonText: {
     fontSize: 16,
     fontWeight: '600',
+  },
+  homeSwitcher: {
+    flexDirection: 'row',
+    paddingHorizontal: 16,
+    paddingTop: 4,
+    paddingBottom: 8,
+    gap: 8,
+  },
+  homeChipText: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  homeChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 18,
+  },
+  homeChipActive: {
+    borderWidth: 2,
+  },
+  homeChipActiveText: {
+    fontWeight: '700',
+  },
+  addHomeButton: {
+    marginHorizontal: 16,
+    marginBottom: 12,
+    paddingVertical: 12,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    alignItems: 'center',
+  },
+  addHomeButtonText: {
+    fontSize: 14,
+    fontWeight: '700',
   },
 });

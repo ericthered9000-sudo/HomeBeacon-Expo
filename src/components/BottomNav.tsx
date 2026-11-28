@@ -8,6 +8,11 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemeColors } from '../config/theme';
 
+// S25-FE (bob-hb-s25fe-002, vc39): cap font growth on the nav icons/labels so
+// enlarged system font scales cannot inflate the fixed bottom nav and clip it
+// (bob-hb-s25fe-001). Layout and tap targets unchanged.
+const FONT_CAP = 1.15;
+
 interface NavItem {
   id: string;
   label: string;
@@ -59,13 +64,13 @@ export function BottomNav({ items, activeId, colors = defaultColors }: BottomNav
           accessibilityRole="tab"
           accessibilityState={{ selected: activeId === item.id }}
         >
-          <Text style={[
+          <Text maxFontSizeMultiplier={FONT_CAP} style={[
             styles.icon,
             { color: activeId === item.id ? colors.primary : colors.secondary }
           ]}>
             {item.icon}
           </Text>
-          <Text style={[
+          <Text maxFontSizeMultiplier={FONT_CAP} style={[
             styles.label,
             { color: activeId === item.id ? colors.primary : colors.textSecondary }
           ]}>

@@ -6,6 +6,7 @@ import {
   ScrollView,
   TouchableOpacity,
   Alert,
+  PixelRatio,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { API_URL } from '../config/api';
@@ -20,6 +21,17 @@ import { DoctorVisitsScreen } from './DoctorVisitsScreen';
 import { ThemeColors, ThemeName } from '../config/theme';
 import { WeeklyReportScreen } from './WeeklyReportScreen';
 import { secureFetch, secureFetchJSON } from '../utils/auth';
+
+// S25-FE (bob-hb-s25fe-002, vc39) senior-home font-scale fix. The senior home
+// is a fixed, non-scrollable column; every static Text grows with the system
+// font scale, so enlarged One UI fonts squeeze the ScrollView to a sliver and
+// clip the footer/nav (bob-hb-s25fe-001 diagnosis).
+// Option A: cap font growth on the static-stack Texts (STATIC_FONT_CAP).
+// Option B: at larger scales switch the WHOLE home into a single scroll
+// container (LARGE_FONT_MODE_THRESHOLD; owner-approved exception to the
+// static-panel rule — the normal regime keeps the as-shipped static layout).
+const STATIC_FONT_CAP = 1.15;
+const LARGE_FONT_MODE_THRESHOLD = 1.15;
 
 interface SeniorViewProps {
   user: any;
@@ -188,51 +200,187 @@ export function SeniorView({
 
   const greeting = displayName ? `Hi, ${displayName}!` : 'Welcome back!';
 
+  const navSectionIsHome = navSection === 'home';
+
+  // S25-FE (bob-hb-s25fe-002): shared home blocks. The normal regime keeps the
+  // vc33/vc31 static layout (header, SOS, wellness, action footer, BottomNav all
+  // FIXED; only the supplementary cards scroll); the enlarged-font regime below
+  // reuses the very same blocks inside one scroll container.
+  const feedbackToastBlock = feedback ? (
+    <View style={[styles.feedbackToast, feedback.type === 'success' ? { backgroundColor: colors.success } : { backgroundColor: colors.error }]}>
+      <Text maxFontSizeMultiplier={STATIC_FONT_CAP} style={styles.feedbackText}>{feedback.message}</Text>
+    </View>
+  ) : null;
+
+  const loadingBlock = loading ? (
+    <View style={styles.loadingOverlay}>
+      <LoadingSpinner size="large" fullScreen />
+    </View>
+  ) : null;
+
+  const headerBlock = (
+    <View style={[styles.header, { backgroundColor: colors.primary }]}>
+      <View style={styles.headerLeft}>
+        <Text maxFontSizeMultiplier={STATIC_FONT_CAP} style={styles.headerTitle}>HomeBeacon</Text>
+        <Text maxFontSizeMultiplier={STATIC_FONT_CAP} style={styles.headerSubtitle}>{greeting}</Text>
+      </View>
+    </View>
+  );
+
+  // vc31 (issue 2): emergency button + wellness score are STATIC main home
+  // content — fixed above the scroll area, not inside any scroll container.
+  // Only the supplementary cards below scroll. (S25-FE Option B moves these
+  // into the single scroll container ONLY in the enlarged-font regime.)
+  const emergencyBlock = navSectionIsHome ? (
+    <View style={styles.emergencyContainer}>
+      <EmergencyButton colors={colors} onEmergencyAlert={onEmergencyAlert} />
+    </View>
+  ) : null;
+
+  const wellnessBlock = navSectionIsHome ? (
+    <View style={[styles.card, { backgroundColor: colors.card }]}>
+      <Text maxFontSizeMultiplier={STATIC_FONT_CAP} style={[styles.cardTitle, { color: colors.text }]}>Your Wellness Score</Text>
+      <View style={[styles.scoreDisplay, { borderColor: getScoreColor(wellnessScore) }]}>
+        <Text maxFontSizeMultiplier={STATIC_FONT_CAP} style={[styles.score, { color: getScoreColor(wellnessScore) }]}>
+          {wellnessScore ?? '-'}
+        </Text>
+      </View>
+      <Text maxFontSizeMultiplier={STATIC_FONT_CAP} style={[styles.scoreLabel, { color: colors.textSecondary }]}>out of 100</Text>
+    </View>
+  ) : null;
+
+  // ScrollView content keeps FULL accessibility font scaling (no cap here):
+  // Recent Activity, the vc37 coming-soon teaser, and the privacy note.
+  const scrollContentBlock = (
+    <>
+      {navSectionIsHome && (
+        <View style={[styles.card, { backgroundColor: colors.card }]}>
+          <Text style={[styles.cardTitle, { color: colors.text }]}>Recent Activity</Text>
+          {!activities || activities.length === 0 ? (
+            <Text style={[styles.empty, { color: colors.textSecondary }]}>No activity recorded yet</Text>
+          ) : (
+            activities.slice(0, 5).map((a, idx) => (
+              <View key={idx} style={[styles.activityItem, { borderBottomColor: colors.border }]}>
+                <Text style={[styles.activityType, { color: colors.text }]}>{a.type}</Text>
+                <Text style={[styles.activityTime, { color: colors.textSecondary }]}>{a.time}</Text>
+              </View>
+            ))
+          )}
+        </View>
+      )}
+
+      {/* vc37 (bob-vc37-comingsoon-001): non-interactive teaser for the
+          planned smartwatch & fitness integration. Static card: no onPress,
+          no placeholder counters, no fake data (docs/RELEASE_PRICING_PLAN_2026-03-19.md).
+          Lives INSIDE the ScrollView, so the fixed SOS + wellness stack and
+          the action footer keep their vc33/vc35 layout gates. */}
+      {navSectionIsHome && (
+        <View style={[styles.card, styles.teaserCard, { backgroundColor: colors.card }]}>
+          <View style={styles.teaserRow}>
+            <Text style={[styles.cardTitle, { color: colors.text, marginBottom: 0, textAlign: 'left', flex: 1 }]}>
+              Smartwatch & fitness tracking
+            </Text>
+            <View style={[styles.teaserPill, { backgroundColor: colors.primaryLight + '20' }]}>
+              <Text style={[styles.teaserPillText, { color: colors.primary }]}>Coming soon</Text>
+            </View>
+          </View>
+          <Text style={[styles.teaserSubtext, { color: colors.textSecondary }]}>
+            Steps, sleep &amp; more — right from Dad&apos;s watch
+          </Text>
+        </View>
+      )}
+
+      <View style={[styles.privacySection, { backgroundColor: colors.primaryLight + '20' }]}>
+        <Text style={[styles.privacyText, { color: colors.primary }]}>🔒 You control what's shared. Family can see your wellness score and check-ins.</Text>
+      </View>
+    </>
+  );
+
+  const actionFooterBlock = navSectionIsHome ? (
+    <View style={[styles.actionFooter, { backgroundColor: colors.card, borderTopColor: colors.border, paddingBottom: Math.max(insets.bottom, 12) }]}>
+      <Text maxFontSizeMultiplier={STATIC_FONT_CAP} style={[styles.sectionTitle, { color: colors.text }]}>Quick Check-In</Text>
+      <TouchableOpacity
+        style={[styles.checkinButton, { backgroundColor: colors.primary }]}
+        onPress={onCheckIn}
+        activeOpacity={0.7}
+      >
+        <Text maxFontSizeMultiplier={STATIC_FONT_CAP} style={styles.checkinIcon}>✅</Text>
+        <Text maxFontSizeMultiplier={STATIC_FONT_CAP} style={styles.checkinText}>I'm Okay!</Text>
+      </TouchableOpacity>
+
+      <Text maxFontSizeMultiplier={STATIC_FONT_CAP} style={[styles.sectionTitle, { color: colors.text, marginTop: 10 }]}>Family Connections</Text>
+      {/* vc31 (issue 3): Account Settings row removed; Invitation kept */}
+      <TouchableOpacity
+        style={[styles.actionButton, { backgroundColor: colors.background }]}
+        onPress={handleShowInviteCode}
+      >
+        <Text maxFontSizeMultiplier={STATIC_FONT_CAP} style={styles.actionIcon}>👨‍👩‍👧</Text>
+        <Text maxFontSizeMultiplier={STATIC_FONT_CAP} style={[styles.actionText, { color: colors.text }]}>Invite Family Members</Text>
+      </TouchableOpacity>
+      <Text maxFontSizeMultiplier={STATIC_FONT_CAP} style={[styles.hint, { color: colors.textSecondary }]}>
+        {loadingCode ? 'Loading code...' : `Your code: ${inviteCode || 'Not available'}`}
+      </Text>
+    </View>
+  ) : null;
+
+  const navBlock = (
+    <BottomNav
+      items={[
+        { id: 'home', label: 'Home', icon: '🏠', onClick: () => setNavSection('home') },
+        { id: 'meds', label: 'Meds', icon: '💊', onClick: () => setNavSection('meds') },
+        { id: 'appts', label: 'Appts', icon: '📅', onClick: () => setNavSection('appts') },
+        { id: 'settings', label: 'Settings', icon: '⚙️', onClick: () => setNavSection('settings') },
+      ]}
+      activeId={navSection}
+      colors={colors}
+    />
+  );
+
+  // Option B trigger (S25-FE): when fontScale exceeds LARGE_FONT_MODE_THRESHOLD
+  // the fixed column leaves the ScrollView a sliver and clips the footer/nav.
+  // In that regime render the WHOLE senior home as one scroll container so
+  // nothing can clip (header + emergency + wellness + supplements + action
+  // footer + BottomNav all scroll; toast/overlay stay pinned).
+  const fontScale = PixelRatio.getFontScale();
+  const largeFontMode = fontScale > LARGE_FONT_MODE_THRESHOLD;
+
+  if (largeFontMode) {
+    return (
+      <ErrorBoundary>
+        {/* S25-FE Option B: single scroll container — nothing fixed, nothing clips. */}
+        <View style={[styles.container, { backgroundColor: colors.background, paddingTop: insets.top }]}>
+          {feedbackToastBlock}
+          {loadingBlock}
+          <ScrollView
+            style={styles.scrollView}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.scrollViewContentLarge}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+          >
+            {headerBlock}
+            {emergencyBlock}
+            {wellnessBlock}
+            {scrollContentBlock}
+            {actionFooterBlock}
+            {navBlock}
+          </ScrollView>
+          <OfflineBanner />
+        </View>
+      </ErrorBoundary>
+    );
+  }
+
+  // Normal regime (fontScale <= LARGE_FONT_MODE_THRESHOLD): as-shipped layout.
   return (
     <ErrorBoundary>
       {/* vc33 (tessa-021 QA): plain View + insets.top so the header greeting clears the status-bar clock. */}
       <View style={[styles.container, { backgroundColor: colors.background, paddingTop: insets.top }]}>
-        {/* Header — vc31: gear icon removed (issue 4); Settings stays on the bottom nav */}
-        <View style={[styles.header, { backgroundColor: colors.primary }]}>
-          <View style={styles.headerLeft}>
-            <Text style={styles.headerTitle}>HomeBeacon</Text>
-            <Text style={styles.headerSubtitle}>{greeting}</Text>
-          </View>
-        </View>
-
-        {feedback && (
-          <View style={[styles.feedbackToast, feedback.type === 'success' ? { backgroundColor: colors.success } : { backgroundColor: colors.error }]}>
-            <Text style={styles.feedbackText}>{feedback.message}</Text>
-          </View>
-        )}
-
-        {loading && (
-          <View style={styles.loadingOverlay}>
-            <LoadingSpinner size="large" fullScreen />
-          </View>
-        )}
-
-        {/* vc31 (issue 2): emergency button + wellness score are STATIC main
-            home content again — fixed above the scroll area, not inside any
-            scroll container. Only the supplementary cards below scroll. */}
-        {navSection === 'home' && (
-          <View style={styles.emergencyContainer}>
-            <EmergencyButton colors={colors} onEmergencyAlert={onEmergencyAlert} />
-          </View>
-        )}
-
-        {navSection === 'home' && (
-          <View style={[styles.card, { backgroundColor: colors.card }]}>
-            <Text style={[styles.cardTitle, { color: colors.text }]}>Your Wellness Score</Text>
-            <View style={[styles.scoreDisplay, { borderColor: getScoreColor(wellnessScore) }]}>
-              <Text style={[styles.score, { color: getScoreColor(wellnessScore) }]}>
-                {wellnessScore ?? '-'}
-              </Text>
-            </View>
-            <Text style={[styles.scoreLabel, { color: colors.textSecondary }]}>out of 100</Text>
-          </View>
-        )}
-
+        {headerBlock}
+        {feedbackToastBlock}
+        {loadingBlock}
+        {emergencyBlock}
+        {wellnessBlock}
         <ScrollView
           style={styles.scrollView}
           showsVerticalScrollIndicator={false}
@@ -240,86 +388,10 @@ export function SeniorView({
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
         >
-          {navSection === 'home' && (
-            <View style={[styles.card, { backgroundColor: colors.card }]}>
-              <Text style={[styles.cardTitle, { color: colors.text }]}>Recent Activity</Text>
-              {!activities || activities.length === 0 ? (
-                <Text style={[styles.empty, { color: colors.textSecondary }]}>No activity recorded yet</Text>
-              ) : (
-                activities.slice(0, 5).map((a, idx) => (
-                  <View key={idx} style={[styles.activityItem, { borderBottomColor: colors.border }]}>
-                    <Text style={[styles.activityType, { color: colors.text }]}>{a.type}</Text>
-                    <Text style={[styles.activityTime, { color: colors.textSecondary }]}>{a.time}</Text>
-                  </View>
-                ))
-              )}
-            </View>
-          )}
-
-          {/* vc37 (bob-vc37-comingsoon-001): non-interactive teaser for the
-              planned smartwatch & fitness integration. Static card: no onPress,
-              no placeholder counters, no fake data (docs/RELEASE_PRICING_PLAN_2026-03-19.md).
-              Lives INSIDE the ScrollView, so the fixed SOS + wellness stack and
-              the action footer keep their vc33/vc35 layout gates. */}
-          {navSection === 'home' && (
-            <View style={[styles.card, styles.teaserCard, { backgroundColor: colors.card }]}>
-              <View style={styles.teaserRow}>
-                <Text style={[styles.cardTitle, { color: colors.text, marginBottom: 0, textAlign: 'left', flex: 1 }]}>
-                  Smartwatch & fitness tracking
-                </Text>
-                <View style={[styles.teaserPill, { backgroundColor: colors.primaryLight + '20' }]}>
-                  <Text style={[styles.teaserPillText, { color: colors.primary }]}>Coming soon</Text>
-                </View>
-              </View>
-              <Text style={[styles.teaserSubtext, { color: colors.textSecondary }]}>
-                Steps, sleep &amp; more — right from Dad&apos;s watch
-              </Text>
-            </View>
-          )}
-
-          <View style={[styles.privacySection, { backgroundColor: colors.primaryLight + '20' }]}>
-            <Text style={[styles.privacyText, { color: colors.primary }]}>🔒 You control what's shared. Family can see your wellness score and check-ins.</Text>
-          </View>
+          {scrollContentBlock}
         </ScrollView>
-
-        {navSection === 'home' && (
-          <View style={[styles.actionFooter, { backgroundColor: colors.card, borderTopColor: colors.border, paddingBottom: Math.max(insets.bottom, 12) }]}>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>Quick Check-In</Text>
-            <TouchableOpacity
-              style={[styles.checkinButton, { backgroundColor: colors.primary }]}
-              onPress={onCheckIn}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.checkinIcon}>✅</Text>
-              <Text style={styles.checkinText}>I'm Okay!</Text>
-            </TouchableOpacity>
-
-            <Text style={[styles.sectionTitle, { color: colors.text, marginTop: 10 }]}>Family Connections</Text>
-            {/* vc31 (issue 3): Account Settings row removed; Invitation kept */}
-            <TouchableOpacity
-              style={[styles.actionButton, { backgroundColor: colors.background }]}
-              onPress={handleShowInviteCode}
-            >
-              <Text style={styles.actionIcon}>👨‍👩‍👧</Text>
-              <Text style={[styles.actionText, { color: colors.text }]}>Invite Family Members</Text>
-            </TouchableOpacity>
-            <Text style={[styles.hint, { color: colors.textSecondary }]}>
-              {loadingCode ? 'Loading code...' : `Your code: ${inviteCode || 'Not available'}`}
-            </Text>
-          </View>
-        )}
-
-        <BottomNav
-          items={[
-            { id: 'home', label: 'Home', icon: '🏠', onClick: () => setNavSection('home') },
-            { id: 'meds', label: 'Meds', icon: '💊', onClick: () => setNavSection('meds') },
-            { id: 'appts', label: 'Appts', icon: '📅', onClick: () => setNavSection('appts') },
-            { id: 'settings', label: 'Settings', icon: '⚙️', onClick: () => setNavSection('settings') },
-          ]}
-          activeId={navSection}
-          colors={colors}
-        />
-
+        {actionFooterBlock}
+        {navBlock}
         <OfflineBanner />
       </View>
     </ErrorBoundary>
@@ -365,6 +437,12 @@ const styles = StyleSheet.create({
   },
   scrollViewContent: {
     paddingBottom: 12,
+  },
+  // S25-FE Option B: large-font regime — the whole home scrolls in ONE
+  // container, so give the container enough bottom padding that the nav block
+  // never sits flush against the viewport edge.
+  scrollViewContentLarge: {
+    paddingBottom: 24,
   },
   feedbackToast: {
     marginHorizontal: 16,

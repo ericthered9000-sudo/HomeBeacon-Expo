@@ -9,6 +9,11 @@ import {
 } from 'react-native';
 import { ThemeColors } from '../config/theme';
 
+// S25-FE (bob-hb-s25fe-002, vc39): cap font growth on the SOS button face so
+// enlarged system font scales cannot inflate the fixed emergency card and
+// squeeze the senior home (bob-hb-s25fe-001). Hold flow unchanged.
+const FONT_CAP = 1.15;
+
 interface EmergencyButtonProps {
   onEmergencyCall?: () => void;
   onEmergencyAlert?: () => void;
@@ -94,9 +99,9 @@ export function EmergencyButton({ onEmergencyCall, onEmergencyAlert, colors = de
         activeOpacity={0.8}
         accessibilityLabel="Emergency button - hold for 2 seconds to call 911"
       >
-        <Text style={styles.icon}>🆘</Text>
-        <Text style={styles.text}>EMERGENCY</Text>
-        <Text style={styles.subtext}>
+        <Text maxFontSizeMultiplier={FONT_CAP} style={styles.icon}>🆘</Text>
+        <Text maxFontSizeMultiplier={FONT_CAP} style={styles.text}>EMERGENCY</Text>
+        <Text maxFontSizeMultiplier={FONT_CAP} style={styles.subtext}>
           {isHolding ? 'Keep holding...' : 'Hold 2 sec for 911'}
         </Text>
         

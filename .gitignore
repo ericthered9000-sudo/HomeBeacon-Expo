@@ -39,4 +39,7 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Firebase config — contains API keys, NEVER commit (bob-hb-fcm-001)
+/android/app/google-services.json
 .vercel

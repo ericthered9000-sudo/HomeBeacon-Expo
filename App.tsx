@@ -34,6 +34,7 @@ import { secureFetch, checkSession, logout as authLogout } from './src/utils/aut
 import { loadDisplayName, saveDisplayName, clearDisplayNameKeys } from './src/utils/displayName';
 import { unifiedTracking } from './src/services/UnifiedTrackingService';
 import { syncAllReminders, cancelAllScheduledReminders } from './src/services/NotificationService';
+import { registerPushForUser, unregisterPush } from './src/services/PushService';
 import { initBilling, checkEntitlement, type Tier } from './src/lib/subscriptions';
 
 type AppState = 'loading' | 'auth' | 'pricing' | 'senior' | 'family';
@@ -152,6 +153,8 @@ function AppContent() {
         );
       } else {
         await fetchFamilyData(userData.id);
+        // bob-hb-fcm-001: family device signs up for SOS/pattern-alert pushes.
+        void registerPushForUser(userData);
       }
     } catch (err) {
       logger.error('Fetch error:', err);
@@ -310,6 +313,8 @@ function AppContent() {
     await authLogout();
     await AsyncStorage.removeItem('user');
     await clearDisplayNameKeys();
+    // bob-hb-fcm-001: drop push token-listener + dedupe state on logout.
+    void unregisterPush();
     setUser(null);
     // vc29: hygiene — drop previous user's reminders on logout
     void cancelAllScheduledReminders().catch((e) =>

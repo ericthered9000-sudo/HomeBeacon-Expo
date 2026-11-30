@@ -43,3 +43,5 @@ yarn-error.*
 # Firebase config — contains API keys, NEVER commit (bob-hb-fcm-001)
 /android/app/google-services.json
 .vercel
+.env
+fastlane/play-store-api.json

@@ -61,6 +61,12 @@ function AppContent() {
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [displayName, setDisplayName] = useState<string | undefined>(undefined);
+  // bob-hb-checkin-001: senior currently selected in FamilyView's switcher;
+  // drives senior data fetches and lets the request confirmation name them.
+  const [selectedSenior, setSelectedSenior] = useState<{ id: string | null; name: string | null }>({
+    id: null,
+    name: null,
+  });
 
   // Load saved theme on mount
   useEffect(() => {
@@ -199,14 +205,17 @@ function AppContent() {
         }
       }
 
-      const activityRes = await fetchWithRetry(`${API_URL}/api/v1/activity/${userId}?limit=30`, {
+      const activityRes = await fetchWithRetry(`${API_URL}/api/v1/activity/${userId}?limit=100`, {
         credentials: 'include',
       });
       if (activityRes.ok) {
         const activityData = await safeJsonParse(activityRes);
         if (activityData && Array.isArray(activityData)) {
-          // Timeline keeps its 10-row cap; alerts scan the wider 30-row window.
-          setActivities(activityData.slice(0, 10).map((a: any) => ({
+          // bob-hb-checkin-001 CF1: render the newest 100 rows. At ~1 event
+          // per second a 10-row head flooded within seconds and hid real
+          // check-ins behind passive-tracking noise; 100 rows keeps a full
+          // day of check-ins visible (backend caps at 100 per request).
+          setActivities(activityData.slice(0, 100).map((a: any) => ({
             type: ALERT_EVENT_TYPES.includes(a.type) ? alertLabel(a) : a.type,
             time: parseBackendTimestamp(a.timestamp).toLocaleTimeString('en-US', {
               hour: '2-digit',
@@ -241,7 +250,10 @@ function AppContent() {
       if (connectionsRes.ok) {
         const connections = await safeJsonParse(connectionsRes);
         if (connections && Array.isArray(connections) && connections.length > 0) {
-          const seniorId = connections[0]?.senior_id;
+          // bob-hb-checkin-001 RC3: honor the senior selected in FamilyView's
+          // switcher (both Mom and Dad reachable); fall back to the first
+          // connection on initial login before any switcher selection lands.
+          const seniorId = selectedSenior.id ?? connections[0]?.senior_id;
           if (seniorId) {
             await fetchSeniorData(seniorId);
           }
@@ -466,7 +478,14 @@ function AppContent() {
         return;
       }
 
-      showFeedback('success', 'Request sent! Your family member will be notified.');
+      // bob-hb-checkin-001: the backend now pushes this request to the
+      // senior's registered devices, so the confirmation names the senior.
+      showFeedback(
+        'success',
+        selectedSenior.name
+          ? `Request sent! ${selectedSenior.name} will be notified.`
+          : 'Request sent! Your family member will be notified.'
+      );
     } catch (err: any) {
       logger.error('Failed to send request:', err);
       showFeedback('error', 'Could not send check-in request. Please try again.');
@@ -573,6 +592,9 @@ function AppContent() {
           onRequestCheckIn={handleRequestCheckIn}
           onUpgrade={handleOpenUpgrade}
           onSeniorConnected={(sid: string) => { void fetchSeniorData(sid); }}
+          onSelectedSeniorChange={(id: string | null, name: string | null) =>
+            setSelectedSenior({ id, name })
+          }
           feedback={feedback}
           colors={colors}
           currentTheme={currentTheme}

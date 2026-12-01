@@ -48,7 +48,9 @@ export async function ensureAlertChannel(): Promise<void> {
 }
 
 /**
- * Register (or refresh) FCM push for a signed-in family user.
+ * Register (or refresh) FCM push for a signed-in user (family or senior).
+ * bob-hb-checkin-001: seniors register too — family members can request a
+ * check-in, and that request arrives as a push on the senior's device.
  * Idempotent per token: re-registers with the backend only when the token
  * differs from the last one we registered for this user.
  */
@@ -63,10 +65,10 @@ export async function registerPushForUser(user: {
       logger.info(`Push registration skipped (platform ${Platform.OS} is out of scope)`);
       return;
     }
-    if (user.role !== 'family') {
-      // Scope: family receives pushes; senior devices are senders.
-      return;
-    }
+    // bob-hb-checkin-001: seniors register their FCM tokens too. The family
+    // request-a-check-in flow sends a push TO the senior's registered tokens
+    // (backend pushCheckInRequestToSeniorDevices), which requires the senior
+    // device to be present in device_tokens.
 
     const permissionGranted = await requestReminderPermissions();
     if (!permissionGranted) {

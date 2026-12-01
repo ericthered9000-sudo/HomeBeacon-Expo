@@ -51,6 +51,13 @@ interface FamilyViewProps {
    * wellness score stays '-' until an app restart.
    */
   onSeniorConnected?: (seniorId: string) => void;
+  /**
+   * bob-hb-checkin-001: reports the switcher's current selection (id + name)
+   * whenever it settles — initial auto-select and switcher taps — so App
+   * fetches data for the selected senior and can name them in the
+   * check-in-request confirmation.
+   */
+  onSelectedSeniorChange?: (seniorId: string | null, seniorName: string | null) => void;
   feedback?: { type: 'success' | 'error'; message: string } | null;
   colors: ThemeColors;
   currentTheme: ThemeName;
@@ -78,6 +85,7 @@ export function FamilyView({
   onRequestCheckIn,
   onUpgrade,
   onSeniorConnected,
+  onSelectedSeniorChange,
   feedback,
   colors,
   currentTheme,
@@ -115,6 +123,14 @@ export function FamilyView({
       fetchSeniorMeds(seniorId);
     }
   }, [seniorId]);
+
+  // bob-hb-checkin-001: report the switcher's settled selection (initial
+  // auto-select and taps alike) upward to App. Deps deliberately exclude
+  // onSelectedSeniorChange — callbacks get fresh identities every App render
+  // and would loop this effect.
+  useEffect(() => {
+    onSelectedSeniorChange?.(selectedSeniorId, connection?.senior_name ?? null);
+  }, [selectedSeniorId, connection?.senior_name]);
 
   const fetchConnection = async (userId: string): Promise<FamilyConnection | null> => {
     try {

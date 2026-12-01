@@ -158,3 +158,60 @@ export async function deleteAccount(): Promise<{ success: boolean; error?: strin
     return { success: false, error: error.message || 'Network error' };
   }
 }
+
+/**
+ * Password reset: request a reset email (bob-hb-pwreset-001).
+ * Enumeration-safe by design - the backend always answers the same
+ * {"ok":true} shape whether or not the account exists, so this response
+ * never reveals existence.
+ */
+export async function requestPasswordReset(email: string): Promise<{ success: boolean; error?: string }> {
+  try {
+    const response = await secureFetchJSON(
+      `${API_URL}/api/v1/auth/forgot`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ email: email.trim().toLowerCase() }),
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      return { success: false, error: data.error || 'Could not send reset request' };
+    }
+
+    return { success: true };
+  } catch (error: any) {
+    return { success: false, error: error.message || 'Network error' };
+  }
+}
+
+/**
+ * Password reset: set the new password using the emailed single-use code.
+ * Same password policy as registration is enforced server-side.
+ */
+export async function resetPassword(
+  token: string,
+  newPassword: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const response = await secureFetchJSON(
+      `${API_URL}/api/v1/auth/reset`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ token: token.trim(), new_password: newPassword }),
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      return { success: false, error: data.error || 'Password reset failed' };
+    }
+
+    return { success: true };
+  } catch (error: any) {
+    return { success: false, error: error.message || 'Network error' };
+  }
+}

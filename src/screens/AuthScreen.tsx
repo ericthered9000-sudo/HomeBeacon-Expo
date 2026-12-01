@@ -16,6 +16,8 @@ import { API_URL } from '../config/api';
 import { ThemeColors } from '../config/theme';
 import { login, register } from '../utils/auth';
 import { saveDisplayName } from '../utils/displayName';
+import { ForgotPasswordScreen } from './ForgotPasswordScreen';
+import { ResetPasswordScreen } from './ResetPasswordScreen';
 
 interface AuthProps {
   onAuth: (user: any) => void;
@@ -42,7 +44,7 @@ const defaultColors: ThemeColors = {
 };
 
 export function AuthScreen({ onAuth, colors = defaultColors }: AuthProps) {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot' | 'reset'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -170,6 +172,31 @@ export function AuthScreen({ onAuth, colors = defaultColors }: AuthProps) {
           <Text style={styles.subtitle}>Senior wellness monitoring made simple</Text>
         </View>
 
+        {mode === 'forgot' ? (
+          <ForgotPasswordScreen
+            colors={colors}
+            initialEmail={email}
+            onBackToLogin={() => {
+              if (password) setPassword('');
+              setMode('login');
+            }}
+            onEnterCode={() => setMode('reset')}
+          />
+        ) : mode === 'reset' ? (
+          <ResetPasswordScreen
+            colors={colors}
+            onBackToLogin={() => {
+              if (password) setPassword('');
+              setMode('login');
+            }}
+            onDone={() => {
+              setPassword('');
+              setConfirmPassword('');
+              setMode('login');
+            }}
+          />
+        ) : (
+          <>
         <View style={styles.toggleContainer}>
           <TouchableOpacity
             style={[styles.toggleButton, mode === 'login' && styles.toggleActive]}
@@ -307,11 +334,16 @@ export function AuthScreen({ onAuth, colors = defaultColors }: AuthProps) {
           </TouchableOpacity>
 
           {mode === 'login' && (
-            <TouchableOpacity style={styles.forgotPassword}>
+            <TouchableOpacity
+              style={styles.forgotPassword}
+              onPress={() => setMode('forgot')}
+            >
               <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
             </TouchableOpacity>
           )}
         </View>
+          </>
+        )}
 
         <View style={styles.footer}>
           <Text style={styles.footerText}>

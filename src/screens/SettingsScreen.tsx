@@ -370,7 +370,7 @@ export function SettingsScreen({
         <TouchableOpacity
           style={[styles.card, styles.actionCard, { backgroundColor: colors.card }]}
           onPress={() => {
-            const email = 'support@homebeacon.app';
+            const email = 'support@keystonedigitalcorp.com';
             const subject = 'HomeBeacon Support Request';
             const body = 'Please describe your issue:';
             Linking.openURL(`mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`);
@@ -378,7 +378,7 @@ export function SettingsScreen({
         >
           <Text style={styles.actionIcon}>📧</Text>
           <Text style={[styles.actionText, { color: colors.text }]}>Contact Support</Text>
-          <Text style={[styles.actionSubtext, { color: colors.textSecondary }]}>support@homebeacon.app</Text>
+          <Text style={[styles.actionSubtext, { color: colors.textSecondary }]}>support@keystonedigitalcorp.com</Text>
         </TouchableOpacity>
         
         <TouchableOpacity

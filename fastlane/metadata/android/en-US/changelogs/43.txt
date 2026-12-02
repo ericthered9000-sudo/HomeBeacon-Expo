@@ -1,0 +1,3 @@
+NEW: Password recovery - reset with a code sent to your email
+IMPROVED: Check-in requests from family now reach the senior's phone
+IMPROVED: Family activity feed capped for faster loading

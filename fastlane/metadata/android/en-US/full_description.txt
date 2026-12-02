@@ -1,27 +1,20 @@
-HomeBeacon helps seniors stay connected with their families through simple daily wellness check-ins.
+HomeBeacon keeps you connected to the seniors you love with one simple daily habit: a check-in.
 
-🔵 DAILY CHECK-INS
-Send a quick "I'm OK" with just one tap every morning. No complicated apps—just a simple button press that lets your family know you're doing well.
+Seniors open the app and tap one big button - "I'm Okay!" - and that's it. The check-in lands in the family dashboard with a time stamp, right next to today's wellness score, medications and appointments. And when something looks wrong, HomeBeacon is ready with alerts.
 
-💊 MEDICATION TRACKING
-Never miss a dose. HomeBeacon reminds seniors to take their medications and lets family know when they've checked in.
+WHAT'S INSIDE
 
-🚨 EMERGENCY READY
-One-tap emergency button gives instant access to 911. Important medical information is stored and ready for first responders.
+• One-tap daily check-in: a single large "I'm Okay!" button records a Quick Check-In - no menus to navigate.
+• Family dashboard: today's wellness score, latest check-in time, a recent-activity timeline and a dedicated Alerts list. Family can also send a "request a check-in" nudge to the senior's phone.
+• Family alerts: SOS, fall and no-movement alerts in one list, with push notifications delivered to family phones.
+• SOS in one hold: press and hold the EMERGENCY button, confirm, and HomeBeacon opens the call to 911 while sending an emergency alert to connected family.
+• Medications: add each medicine with its dose times, get daily medication reminders, and mark doses taken or skipped - Today's Progress shows how well the schedule is being followed.
+• Appointments: keep doctor visits organized with date, time, location, reminders before the visit, and upcoming vs. past lists.
+• Weekly reports: reports that summarize the past week of check-ins (they appear after the first week of use).
+• Made for family: seniors invite family members with a simple HB-XXXXXX invite code, and one family account can connect more than one senior's home.
+• Self-serve login help: forgot-password reset with a code sent to your email - no waiting on support.
+• Privacy built in: you control what's shared - family sees your wellness score and check-ins.
 
-📊 FAMILY DASHBOARD
-Family members get peace of mind through shared wellness status. See check-in history, medication adherence, and health trends in one place.
+Coming soon: smartwatch and fitness tracking (a planned feature, not included today).
 
-📅 WEEKLY REPORTS
-Stay informed with weekly wellness summaries delivered to family members. Track health patterns over time.
-
-🔒 PRIVATE & SECURE
-Your family's health information stays private. HIPAA-conscious design keeps personal data secure.
-
-Perfect for:
-• Seniors living independently
-• Family members wanting to stay connected
-• Caregivers managing senior wellness
-• Anyone needing daily check-in peace of mind
-
-Download HomeBeacon today and keep your family connected and cared for.
+One app, one daily check-in, and your whole family in the loop. Try HomeBeacon free - start with a check-in today.

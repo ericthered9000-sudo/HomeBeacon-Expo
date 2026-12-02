@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   Alert,
   PixelRatio,
+  AppState,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { API_URL } from '../config/api';
@@ -73,12 +74,51 @@ export function SeniorView({
   const [loadingCode, setLoadingCode] = useState(false);
   const [displayName, setDisplayName] = useState(user?.displayName || '');
 
+  // bob-hb-pushfix-01 fix 4: pending family check-in REQUESTS (count > 0
+  // shows the banner). The backend auto-resolves a request when this senior
+  // self check-ins, so the count clears on the next resume/poll.
+  const [pendingCheckins, setPendingCheckins] = useState(0);
+  const lastResumeFetchRef = useRef(0);
+
   // Fetch invite code and profile name on mount
   useEffect(() => {
     if (user?.id) {
       fetchInviteCode();
       fetchProfile();
     }
+  }, [user?.id]);
+
+  // bob-hb-pushfix-01 fix 4: poll GET /api/v1/checkin/requests/:seniorId on
+  // mount and on every app resume (no socket client in this build). Resume
+  // polls are debounced to one per 15s; a failed poll just keeps the stale
+  // count (read-only GET, never blocks the UI).
+  const fetchPendingCheckins = async (seniorId: string) => {
+    try {
+      const response = await secureFetch(
+        `${API_URL}/api/v1/checkin/requests/${seniorId}`,
+        { credentials: 'include' },
+      );
+      if (response.ok) {
+        const data = await response.json();
+        const requests = data?.requests;
+        setPendingCheckins(Array.isArray(requests) ? requests.length : 0);
+      }
+    } catch (err) {
+      console.log('Pending check-in request poll skipped:', err);
+    }
+  };
+
+  useEffect(() => {
+    if (!user?.id) return;
+    fetchPendingCheckins(user.id);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      const now = Date.now();
+      if (now - lastResumeFetchRef.current < 15000) return;
+      lastResumeFetchRef.current = now;
+      fetchPendingCheckins(user.id);
+    });
+    return () => subscription.remove();
   }, [user?.id]);
 
   const fetchProfile = async () => {
@@ -218,6 +258,23 @@ export function SeniorView({
     </View>
   ) : null;
 
+  // bob-hb-pushfix-01 fix 4: pending request banner. Tapping it opens the
+  // check-in sheet (same onCheckIn handler as the Quick Check-In footer
+  // button); server resolves the request when the senior self check-ins.
+  const checkinBannerBlock = navSectionIsHome ? (
+    pendingCheckins > 0 ? (
+      <TouchableOpacity
+        style={[styles.checkinBanner, { backgroundColor: colors.warning }]}
+        onPress={onCheckIn}
+        activeOpacity={0.8}
+      >
+        <Text maxFontSizeMultiplier={STATIC_FONT_CAP} style={styles.checkinBannerText}>
+          Family requested a check-in
+        </Text>
+      </TouchableOpacity>
+    ) : null
+  ) : null;
+
   const headerBlock = (
     <View style={[styles.header, { backgroundColor: colors.primary }]}>
       <View style={styles.headerLeft}>
@@ -350,6 +407,7 @@ export function SeniorView({
         {/* S25-FE Option B: single scroll container — nothing fixed, nothing clips. */}
         <View style={[styles.container, { backgroundColor: colors.background, paddingTop: insets.top }]}>
           {feedbackToastBlock}
+          {checkinBannerBlock}
           {loadingBlock}
           <ScrollView
             style={styles.scrollView}
@@ -378,6 +436,7 @@ export function SeniorView({
       <View style={[styles.container, { backgroundColor: colors.background, paddingTop: insets.top }]}>
         {headerBlock}
         {feedbackToastBlock}
+        {checkinBannerBlock}
         {loadingBlock}
         {emergencyBlock}
         {wellnessBlock}
@@ -609,5 +668,21 @@ const styles = StyleSheet.create({
     fontSize: 13,
     textAlign: 'center',
     lineHeight: 20,
+  },
+  // bob-hb-pushfix-01 fix 4: pending check-in request banner (background
+  // color inline via colors.warning, matching the feedbackToast idiom).
+  checkinBanner: {
+    marginHorizontal: 16,
+    marginTop: 8,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkinBannerText: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '700',
   },
 });

@@ -1,11 +1,12 @@
 /**
- * PushService (bob-hb-fcm-001) — family-device FCM registration.
+ * PushService (bob-hb-fcm-001, bob-hb-pushfix-01) — FCM registration for
+ * family AND senior devices.
  *
  * Fetches the device's FCM token (expo-notifications over Google Play services,
  * android.google-services.json) and registers it with the backend
- * (POST /api/v1/device-tokens) so SOS/pattern alerts can be pushed to this
- * device. Family role only: seniors are push SENDERS in this scope, not
- * receivers. iOS is out of scope for this build.
+ * (POST /api/v1/device-tokens) so alerts can be pushed to this device:
+ * SOS/pattern alerts to family devices, and family check-in-request pushes
+ * to senior devices. iOS is out of scope for this build.
  *
  * All functions are safe to call with `void` — failures are logged, never
  * thrown, so login flows can never break on push problems.
@@ -24,6 +25,7 @@ export const FCM_ALERT_CHANNEL_ID = 'alerts';
 
 let pushTokenListener: { remove: () => void } | null = null;
 let currentUserId: string | null = null;
+let currentUserRole: 'senior' | 'family' | null = null;
 
 function lastTokenKey(userId: string): string {
   return `hb_fcm_token_last_${userId}`;
@@ -31,7 +33,7 @@ function lastTokenKey(userId: string): string {
 
 /**
  * Ensure the app-side 'alerts' channel exists so high-priority FCM alerts are
- * visible once channel 'android.channel_id' is honored by the OS.
+ * visible once notification.android_channel_id is honored by the OS.
  */
 export async function ensureAlertChannel(): Promise<void> {
   try {
@@ -60,6 +62,7 @@ export async function registerPushForUser(user: {
 }): Promise<void> {
   try {
     currentUserId = user.id;
+    currentUserRole = user.role;
 
     if (Platform.OS !== 'android') {
       logger.info(`Push registration skipped (platform ${Platform.OS} is out of scope)`);
@@ -117,7 +120,12 @@ export async function registerPushForUser(user: {
         const refreshed =
           typeof data === 'string' ? data : (data as any)?.token;
         if (refreshed && currentUserId) {
-          void registerPushForUser({ id: currentUserId, role: 'family' });
+          // bob-hb-pushfix-01 fix 2: re-register under the signed-in role
+          // (previously hardcoded 'family').
+          void registerPushForUser({
+            id: currentUserId,
+            role: currentUserRole ?? 'family',
+          });
         }
       });
     }
@@ -136,6 +144,7 @@ export async function unregisterPush(): Promise<void> {
     pushTokenListener?.remove();
     pushTokenListener = null;
     currentUserId = null;
+    currentUserRole = null;
     if (Platform.OS === 'android') {
       const keys = await AsyncStorage.getAllKeys();
       await AsyncStorage.multiRemove(keys.filter((k) => k.startsWith('hb_fcm_token_last_')));

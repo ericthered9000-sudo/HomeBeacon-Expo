@@ -157,6 +157,10 @@ function AppContent() {
         void syncAllReminders(userData.id).catch((e) =>
           logger.warn('App-start reminder sync failed', e),
         );
+        // bob-hb-pushfix-01 fix 2: seniors register their FCM token too, so
+        // family check-in-request pushes reach this device (previously only
+        // the family branch registered — 0 senior device tokens in prod).
+        void registerPushForUser(userData);
       } else {
         await fetchFamilyData(userData.id);
         // bob-hb-fcm-001: family device signs up for SOS/pattern-alert pushes.

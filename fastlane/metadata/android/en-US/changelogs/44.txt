@@ -1,0 +1,1 @@
+Fixes high-priority alert delivery plus dashboard refresh on app reopen. Seniors get a banner for family check-in requests.

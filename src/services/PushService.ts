@@ -33,7 +33,7 @@ function lastTokenKey(userId: string): string {
 
 /**
  * Ensure the app-side 'alerts' channel exists so high-priority FCM alerts are
- * visible once notification.android_channel_id is honored by the OS.
+ * visible once the push's android.notification.channel_id is honored by the OS.
  */
 export async function ensureAlertChannel(): Promise<void> {
   try {

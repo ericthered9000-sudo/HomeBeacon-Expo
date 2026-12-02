@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -13,6 +13,7 @@ import {
   ScrollView,
   Platform,
   TouchableOpacity,
+  AppState as RNAppState,
 } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -91,6 +92,32 @@ function AppContent() {
     });
     return () => unsubscribe();
   }, []);
+
+  // bob-hb-pushfix-01 fix 3: dashboards go stale while backgrounded. Refetch
+  // the signed-in role's data on every app resume (debounced to one refresh
+  // per 15s) so re-opening the app shows fresh check-ins/alerts without a
+  // cold restart.
+  const lastAppStateRefreshRef = useRef(0);
+  useEffect(() => {
+    if (!user) return;
+    const subscription = RNAppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      const now = Date.now();
+      if (now - lastAppStateRefreshRef.current < 15000) return;
+      lastAppStateRefreshRef.current = now;
+      logger.info('App resumed — refreshing dashboard data');
+      if (user.role === 'senior') {
+        void fetchSeniorData(user.id).catch((e) =>
+          logger.warn('Resume refresh (senior) failed', e),
+        );
+      } else {
+        void fetchFamilyData(user.id).catch((e) =>
+          logger.warn('Resume refresh (family) failed', e),
+        );
+      }
+    });
+    return () => subscription.remove();
+  }, [user]);
 
   // Check for existing session on mount
   useEffect(() => {

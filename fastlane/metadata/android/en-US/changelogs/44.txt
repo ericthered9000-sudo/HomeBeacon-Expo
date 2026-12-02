@@ -1,1 +1,3 @@
-Fixes high-priority alert delivery plus dashboard refresh on app reopen. Seniors get a banner for family check-in requests.
+NEW: Push alerts now delivered for check-ins and check-in requests
+FIX: Dashboard refreshes the moment you reopen the app
+NEW: Seniors see a on-screen banner for pending check-in requests
